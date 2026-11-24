@@ -227,30 +227,81 @@ router.post('/prepaid/:id', requireAuth, async (req, res) => {
   res.redirect('/quotes#prepaid');
 });
 
-// Log that this month's delivery arrived
+// Log that this month's delivery arrived. If the prepaid delivery is linked to
+// an inventory item, the monthly quantity is added to that item's stock and a
+// history record is written carrying the delivery's value, so it counts as
+// spend on the Analytics page from the day it arrives.
 router.post('/prepaid/:id/received', requireAuth, async (req, res) => {
   try {
     const prepaid = await PrepaidDelivery.findById(req.params.id);
     if (!prepaid) return res.status(404).json({ message: 'Prepaid delivery not found.' });
-    prepaid.deliveries.push({
-      receivedAt: new Date(),
-      quantity: prepaid.quantityPerMonth,
-      loggedBy: req.session.user?.email || 'unknown'
-    });
+
+    const months = PrepaidDelivery.countMonths(prepaid.startDate, prepaid.endDate);
+    if (prepaid.deliveries.length >= months) {
+      return res.status(400).json({ message: 'All prepaid months have already been received.' });
+    }
+
+    const userId = req.session.user?.email || 'unknown';
+    const qty = prepaid.quantityPerMonth || 0;
+    const invItem = prepaid.inventoryItemId ? await inventory.findById(prepaid.inventoryItemId) : null;
+    const spend = PrepaidDelivery.monthlySpend(prepaid, invItem?.cost);
+    const log = { receivedAt: new Date(), quantity: qty, spend, loggedBy: userId, historyId: null };
+
+    let message = 'Delivery logged.';
+    if (invItem) {
+      const prevQty = invItem.currentquantity || 0;
+      invItem.currentquantity = prevQty + qty;
+      await invItem.save();
+
+      const ref = prepaid.referenceNumber ? ` (ref ${prepaid.referenceNumber})` : '';
+      const history = await InventoryHistory.create({
+        itemId: invItem._id,
+        itemName: invItem.item,
+        changeType: 'prepaid_received',
+        previousQuantity: prevQty,
+        newQuantity: invItem.currentquantity,
+        quantityChange: qty,
+        costPerUnit: qty > 0 ? Math.round(spend / qty * 100) / 100 : 0,
+        totalCost: spend,
+        notes: `Received ${qty} unit(s) from prepaid delivery — ${prepaid.vendor}${ref}`,
+        userId
+      });
+      log.historyId = history._id;
+      message = `Delivery logged. ${invItem.item} is now at ${invItem.currentquantity}.`;
+    } else if (prepaid.inventoryItemId) {
+      message = 'Delivery logged, but the linked inventory item no longer exists, so no quantity or spend was recorded.';
+    } else {
+      message = 'Delivery logged. Link this prepaid delivery to an inventory item to update its quantity and spend.';
+    }
+
+    prepaid.deliveries.push(log);
     await prepaid.save();
-    res.json({ message: 'Delivery logged.', received: prepaid.deliveries.length });
+    setFlash(req, 'success', message);  // shown after the page reloads
+    res.json({ message, received: prepaid.deliveries.length });
   } catch (err) {
     console.error('[quotes] Prepaid log error:', err.message);
     res.status(500).json({ message: 'Failed to log delivery.' });
   }
 });
 
-// Undo the most recent logged delivery
+// Undo the most recent logged delivery: takes the quantity back off the
+// inventory item and removes the spend record it created.
 router.post('/prepaid/:id/undo-received', requireAuth, async (req, res) => {
   try {
     const prepaid = await PrepaidDelivery.findById(req.params.id);
     if (!prepaid) return res.status(404).json({ message: 'Prepaid delivery not found.' });
-    prepaid.deliveries.pop();
+    const last = prepaid.deliveries.pop();
+    if (!last) return res.status(400).json({ message: 'No deliveries to undo.' });
+
+    if (last.historyId) {
+      const history = await InventoryHistory.findByIdAndDelete(last.historyId);
+      const invItem = history ? await inventory.findById(history.itemId) : null;
+      if (invItem) {
+        invItem.currentquantity = Math.max(0, (invItem.currentquantity || 0) - (history.quantityChange || 0));
+        await invItem.save();
+      }
+    }
+
     await prepaid.save();
     res.json({ message: 'Last delivery removed.', received: prepaid.deliveries.length });
   } catch (err) {

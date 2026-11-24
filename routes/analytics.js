@@ -59,6 +59,12 @@ function getSpend(record) {
   return Math.abs(record.quantityChange || 0) * (record.costPerUnit || 0);
 }
 
+// Spend comes from usage (negative changes) plus prepaid monthly deliveries,
+// which are counted when each delivery is received.
+function isSpend(r) {
+  return (r.quantityChange || 0) < 0 || r.changeType === 'prepaid_received';
+}
+
 function isConsumption(r) {
   return (r.quantityChange || 0) < 0 && CONSUMPTION_TYPES.includes(r.changeType);
 }
@@ -181,9 +187,9 @@ router.get('/data', async (req, res) => {
     });
 
     // === SPENDING ===
-    const spendRecords = records.filter(r => (r.quantityChange || 0) < 0);
+    const spendRecords = records.filter(isSpend);
     const periodSpend = spendRecords.reduce((s, r) => s + getSpend(r), 0);
-    const prevSpend = prevRecords.filter(r => (r.quantityChange || 0) < 0)
+    const prevSpend = prevRecords.filter(isSpend)
       .reduce((s, r) => s + getSpend(r), 0);
     const spendChange = prevSpend > 0 ? (periodSpend - prevSpend) / prevSpend * 100 : 0;
 

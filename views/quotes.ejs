@@ -208,6 +208,7 @@
                         var monthly = (p.unitPrice != null) ? p.unitPrice * p.quantityPerMonth : null;
                         var total = (p.amountPaid != null) ? p.amountPaid : (monthly != null ? monthly * months : null);
                         var received = (p.deliveries || []).length;
+                        var spentSoFar = (p.deliveries || []).reduce(function(s, d) { return s + (d.spend || 0); }, 0);
                         var start = new Date(p.startDate), end = new Date(p.endDate);
                         var status = 'active', statusLabel = 'Active';
                         if (start > today) { status = 'upcoming'; statusLabel = 'Upcoming'; }
@@ -230,6 +231,7 @@
                             <td class="prepaid-term">
                                 <%= monthly != null ? fmtMoney(monthly) + ' / mo' : '—' %>
                                 <% if (total != null) { %><div class="prepaid-meta"><%= fmtMoney(total) %> prepaid</div><% } %>
+                                <% if (spentSoFar > 0) { %><div class="prepaid-meta"><%= fmtMoney(spentSoFar) %> received so far</div><% } %>
                             </td>
                             <td class="prepaid-term">
                                 <%= showDate(p.startDate) %> – <%= showDate(p.endDate) %>
