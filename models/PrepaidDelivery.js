@@ -12,7 +12,7 @@ const mongoose = require('mongoose');
 const DeliveryLogSchema = new mongoose.Schema({
   receivedAt: { type: Date, default: Date.now },
   quantity:   { type: Number, default: null },
-  // Value of this delivery, counted as spend when it arrives
+  // Value of this delivery (shown on the Quotes page; spend is counted on usage)
   spend:      { type: Number, default: null },
   // InventoryHistory record written when the delivery was received
   // (null when the prepaid delivery isn't linked to an inventory item)

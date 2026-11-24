@@ -229,8 +229,8 @@ router.post('/prepaid/:id', requireAuth, async (req, res) => {
 
 // Log that this month's delivery arrived. If the prepaid delivery is linked to
 // an inventory item, the monthly quantity is added to that item's stock and a
-// history record is written carrying the delivery's value, so it counts as
-// spend on the Analytics page from the day it arrives.
+// history record is written. Spend isn't counted here: like any other stock,
+// it's counted on the Analytics page when the items are used.
 router.post('/prepaid/:id/received', requireAuth, async (req, res) => {
   try {
     const prepaid = await PrepaidDelivery.findById(req.params.id);
@@ -269,9 +269,9 @@ router.post('/prepaid/:id/received', requireAuth, async (req, res) => {
       log.historyId = history._id;
       message = `Delivery logged. ${invItem.item} is now at ${invItem.currentquantity}.`;
     } else if (prepaid.inventoryItemId) {
-      message = 'Delivery logged, but the linked inventory item no longer exists, so no quantity or spend was recorded.';
+      message = 'Delivery logged, but the linked inventory item no longer exists, so no quantity was added.';
     } else {
-      message = 'Delivery logged. Link this prepaid delivery to an inventory item to update its quantity and spend.';
+      message = 'Delivery logged. Link this prepaid delivery to an inventory item to update its quantity.';
     }
 
     prepaid.deliveries.push(log);
@@ -285,7 +285,7 @@ router.post('/prepaid/:id/received', requireAuth, async (req, res) => {
 });
 
 // Undo the most recent logged delivery: takes the quantity back off the
-// inventory item and removes the spend record it created.
+// inventory item and removes the history record it created.
 router.post('/prepaid/:id/undo-received', requireAuth, async (req, res) => {
   try {
     const prepaid = await PrepaidDelivery.findById(req.params.id);
