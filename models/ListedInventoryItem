@@ -111,6 +111,17 @@ const InventorySchema = new Schema({
         originalPrice:  { type: Number, default: null },
         expirationDate: { type: Date, default: null },
         approvedAt:     { type: Date, default: null }
+    },
+    // The prepaid monthly delivery currently tied to this item (set when a
+    // prepaid delivery on the Quotes page is linked to the item). While the
+    // term runs, its unit price is what usage is priced at for spend.
+    activePrepaid: {
+        prepaidId:       { type: mongoose.Schema.Types.ObjectId, ref: 'PrepaidDelivery', default: null },
+        vendor:          { type: String, trim: true, default: null },
+        referenceNumber: { type: String, trim: true, default: null },
+        unitPrice:       { type: Number, default: null },
+        startDate:       { type: Date, default: null },
+        endDate:         { type: Date, default: null }
     }
 }, {
     timestamps: true

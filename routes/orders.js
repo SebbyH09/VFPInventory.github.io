@@ -3,6 +3,7 @@ const router = express.Router();
 const Order = require('../models/Order');
 const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
+const { unitCost } = require('../services/pricing');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const requireAuth = require('../Middleware/auth');
 
@@ -289,8 +290,8 @@ router.post('/receive', requireAuth, async (req, res) => {
                     previousQuantity: prevQty,
                     newQuantity: invItem.currentquantity,
                     quantityChange: qtyToReceive,
-                    costPerUnit: invItem.cost || 0,
-                    totalCost: qtyToReceive * (invItem.cost || 0),
+                    costPerUnit: unitCost(invItem),
+                    totalCost: qtyToReceive * unitCost(invItem),
                     notes: `Received ${qtyToReceive} unit(s) from order ${order.orderNumber}`,
                     userId: req.session.user?.email || 'unknown'
                 });

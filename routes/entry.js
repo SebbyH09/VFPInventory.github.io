@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
+const { unitCost } = require('../services/pricing');
 const Order = require('../models/Order');
 const Settings = require('../models/Settings');
 const Location = require('../models/Location');
@@ -155,7 +156,7 @@ router.post("/", requireAuth, async (req, res) => {
                     if (update.changes.currentquantity !== undefined &&
                         oldItem.currentquantity !== update.changes.currentquantity) {
                         const qtyChange = update.changes.currentquantity - oldItem.currentquantity;
-                        const costPerUnit = updatedItem.cost || oldItem.cost || 0;
+                        const costPerUnit = unitCost(updatedItem) || unitCost(oldItem);
                         await InventoryHistory.create({
                             itemId: updatedItem._id,
                             itemName: updatedItem.item,

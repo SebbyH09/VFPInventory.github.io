@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
+const { unitCost } = require('../services/pricing');
 const requireAuth = require('../Middleware/auth');
 
 // GET route - render consume page with existing inventory
@@ -89,8 +90,8 @@ router.post("/", requireAuth, async (req, res) => {
                         previousQuantity: oldItem.currentquantity,
                         newQuantity: newQuantity,
                         quantityChange: -quantityConsumed,
-                        costPerUnit: updatedItem.cost || 0,
-                        totalCost: quantityConsumed * (updatedItem.cost || 0),
+                        costPerUnit: unitCost(updatedItem),
+                        totalCost: quantityConsumed * unitCost(updatedItem),
                         notes: `Consumed ${quantityConsumed} unit(s)`,
                         userId: req.session.user?.email || 'unknown'
                     });

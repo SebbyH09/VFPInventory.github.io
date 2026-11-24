@@ -63,6 +63,7 @@ async function renderList(req, res, message, status = 200) {
       prepaid,
       inventoryItems,
       countMonths: PrepaidDelivery.countMonths,
+      unitPrice: PrepaidDelivery.unitPrice,
       message
     });
   } catch (err) {
@@ -73,6 +74,7 @@ async function renderList(req, res, message, status = 200) {
       prepaid: [],
       inventoryItems: [],
       countMonths: PrepaidDelivery.countMonths,
+      unitPrice: PrepaidDelivery.unitPrice,
       message: { type: 'error', text: 'Failed to load quotes.' }
     });
   }
@@ -182,6 +184,49 @@ async function readPrepaidForm(body) {
   return { data };
 }
 
+/**
+ * Stamp the linked inventory item with this prepaid delivery's price, the way
+ * approving a quote stamps activeQuote. While the term runs, usage of the item
+ * is priced at this unit price for spend (see services/pricing.js).
+ */
+async function attachPrepaidToItem(prepaid, userId) {
+  if (!prepaid.inventoryItemId) return;
+  const item = await inventory.findById(prepaid.inventoryItemId);
+  if (!item) return;
+  const price = PrepaidDelivery.unitPrice(prepaid);
+  const wasAttached = item.activePrepaid && String(item.activePrepaid.prepaidId) === String(prepaid._id);
+  const oldPrice = wasAttached ? item.activePrepaid.unitPrice : undefined;
+  item.activePrepaid = {
+    prepaidId:       prepaid._id,
+    vendor:          prepaid.vendor,
+    referenceNumber: prepaid.referenceNumber,
+    unitPrice:       price,
+    startDate:       prepaid.startDate,
+    endDate:         prepaid.endDate
+  };
+  await item.save();
+  if (!wasAttached || oldPrice !== price) {
+    await InventoryHistory.create({
+      itemId: item._id,
+      itemName: item.item,
+      changeType: 'item_updated',
+      notes: `Tied to prepaid delivery from ${prepaid.vendor}`
+        + (prepaid.referenceNumber ? ` (ref ${prepaid.referenceNumber})` : '')
+        + (price != null ? ` — $${price.toFixed(2)} per unit` : ''),
+      userId: userId || 'unknown'
+    });
+  }
+}
+
+// Clear an item's activePrepaid if it still points at this prepaid delivery.
+async function detachPrepaidFromItem(prepaidId, itemId) {
+  const item = await inventory.findById(itemId);
+  if (item && item.activePrepaid && String(item.activePrepaid.prepaidId) === String(prepaidId)) {
+    item.activePrepaid = undefined;
+    await item.save();
+  }
+}
+
 function setFlash(req, type, text) {
   req.session.quotesFlash = { type, text };
 }
@@ -195,7 +240,8 @@ router.post('/prepaid', requireAuth, async (req, res) => {
       return res.redirect('/quotes#prepaid');
     }
     data.createdBy = req.session.user?.email || 'unknown';
-    await PrepaidDelivery.create(data);
+    const created = await PrepaidDelivery.create(data);
+    await attachPrepaidToItem(created, req.session.user?.email);
     setFlash(req, 'success', `Prepaid delivery for ${data.item} added.`);
   } catch (err) {
     console.error('[quotes] Prepaid create error:', err.message);
@@ -217,8 +263,13 @@ router.post('/prepaid/:id', requireAuth, async (req, res) => {
       setFlash(req, 'error', error);
       return res.redirect('/quotes#prepaid');
     }
+    const previousItemId = prepaid.inventoryItemId ? String(prepaid.inventoryItemId) : null;
     prepaid.set(data);
     await prepaid.save();
+    if (previousItemId && previousItemId !== String(prepaid.inventoryItemId || '')) {
+      await detachPrepaidFromItem(prepaid._id, previousItemId);
+    }
+    await attachPrepaidToItem(prepaid, req.session.user?.email);
     setFlash(req, 'success', `Prepaid delivery for ${prepaid.item} updated.`);
   } catch (err) {
     console.error('[quotes] Prepaid update error:', err.message);
@@ -315,6 +366,7 @@ router.delete('/prepaid/:id', requireAuth, async (req, res) => {
   try {
     const prepaid = await PrepaidDelivery.findByIdAndDelete(req.params.id);
     if (!prepaid) return res.status(404).json({ message: 'Prepaid delivery not found.' });
+    if (prepaid.inventoryItemId) await detachPrepaidFromItem(prepaid._id, prepaid.inventoryItemId);
     res.json({ message: 'Prepaid delivery deleted.' });
   } catch (err) {
     console.error('[quotes] Prepaid delete error:', err.message);

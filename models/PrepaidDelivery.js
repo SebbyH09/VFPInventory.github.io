@@ -81,7 +81,17 @@ function round2(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+// Price per unit: the unit price if entered, else the total prepaid spread
+// over every unit delivered across the term.
+function unitPrice(p) {
+  if (p.unitPrice != null) return p.unitPrice;
+  const units = countMonths(p.startDate, p.endDate) * (p.quantityPerMonth || 0);
+  if (p.amountPaid != null && units > 0) return Math.round(p.amountPaid / units * 10000) / 10000;
+  return null;
+}
+
 PrepaidDeliverySchema.statics.countMonths = countMonths;
+PrepaidDeliverySchema.statics.unitPrice = unitPrice;
 PrepaidDeliverySchema.statics.monthlySpend = monthlySpend;
 
 module.exports = mongoose.model('PrepaidDelivery', PrepaidDeliverySchema);

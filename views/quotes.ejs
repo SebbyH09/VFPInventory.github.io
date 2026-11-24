@@ -230,6 +230,7 @@
                             <td><%= p.quantityPerMonth %><%= p.unit ? ' ' + p.unit : '' %></td>
                             <td class="prepaid-term">
                                 <%= monthly != null ? fmtMoney(monthly) + ' / mo' : '—' %>
+                                <% var perUnit = unitPrice(p); if (perUnit != null) { %><div class="prepaid-meta"><%= fmtMoney(perUnit) %> / unit<%= p.inventoryItemName ? ' · used for spend' : '' %></div><% } %>
                                 <% if (total != null) { %><div class="prepaid-meta"><%= fmtMoney(total) %> prepaid</div><% } %>
                                 <% if (spentSoFar > 0) { %><div class="prepaid-meta"><%= fmtMoney(spentSoFar) %> received so far</div><% } %>
                             </td>
