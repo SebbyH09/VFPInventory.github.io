@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title><%= item.item %> — Details</title>
+    <link rel="stylesheet" href="/itemDetail.css">
+</head>
+<body>
+<%
+    var money = function(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var num = function(n, d) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: d == null ? 1 : d }); };
+    var day = function(d) { return d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'; };
+    var dayUtc = function(d) { return d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—'; };
+    var dateTime = function(d) { return d ? new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; };
+    var typeLabels = {
+        quantity_change: 'Quantity Change', quantity_consumed: 'Consumed', item_used: 'Item Used',
+        order_placed: 'Order Placed', order_cancelled: 'Order Cancelled', prepaid_received: 'Prepaid Received',
+        cycle_count: 'Cycle Count', item_created: 'Created', item_updated: 'Updated', item_deleted: 'Deleted'
+    };
+    var o = details.outlook;
+    var stored = (item.storedLocations && item.storedLocations.length) ? item.storedLocations : (item.location ? [item.location] : []);
+    var stocked = item.stockedInLocations || [];
+    var stockClass = (item.currentquantity || 0) === 0 ? 'bad' : (o.belowMin ? 'warn' : 'ok');
+    var priceSourceLabel = { prepaid: 'prepaid price', quote: 'quote price', cost: 'item cost' }[details.price.source];
+    var maxUsed = Math.max.apply(null, details.months.map(function(m){ return m.used; }).concat([0]));
+    var maxSpend = Math.max.apply(null, details.months.map(function(m){ return m.spend; }).concat([0]));
+%>
+<div class="detail-container">
+    <div class="page-header">
+        <div>
+            <a href="/entry" class="back-link">← Inventory Items</a>
+            <h1 class="page-title"><%= item.item %></h1>
+            <p class="page-subtitle">
+                <%= [item.brand, item.vendor, item.catalog ? 'Cat# ' + item.catalog : null].filter(Boolean).join(' · ') || 'No brand / vendor set' %>
+                <span class="badge <%= item.isActive === false ? 'badge-muted' : 'badge-ok' %>"><%= item.isActive === false ? 'Inactive' : 'Active' %></span>
+                <% if (item.type) { %><span class="badge badge-blue"><%= item.type %></span><% } %>
+            </p>
+        </div>
+    </div>
+
+    <!-- Headline numbers -->
+    <div class="kpi-row">
+        <div class="kpi kpi-<%= stockClass %>">
+            <span class="kpi-label">On hand</span>
+            <span class="kpi-value"><%= num(item.currentquantity, 0) %></span>
+            <span class="kpi-sub">Min <%= num(item.minimumquantity, 0) %> · Max <%= num(item.maximumquantity, 0) %></span>
+        </div>
+        <div class="kpi">
+            <span class="kpi-label">Days of stock left</span>
+            <span class="kpi-value"><%= o.daysOfStock == null ? '—' : num(o.daysOfStock, 0) %></span>
+            <span class="kpi-sub"><%= o.stockoutDate ? 'Runs out ~' + day(o.stockoutDate) : 'No recent usage' %></span>
+        </div>
+        <div class="kpi">
+            <span class="kpi-label">Used, last 30 days</span>
+            <span class="kpi-value"><%= num(details.windows[0].used, 0) %></span>
+            <span class="kpi-sub">~<%= num(o.avgMonthly) %> / month (last <%= o.lookbackDays %> days)</span>
+        </div>
+        <div class="kpi">
+            <span class="kpi-label">Spend, last 30 days</span>
+            <span class="kpi-value"><%= money(details.windows[0].spend) %></span>
+            <span class="kpi-sub"><%= money(details.windows[2].spend) %> in the last year</span>
+        </div>
+        <div class="kpi">
+            <span class="kpi-label">On order</span>
+            <span class="kpi-value"><%= num(details.onOrder, 0) %></span>
+            <span class="kpi-sub"><%= details.incoming.length %> open order<%= details.incoming.length === 1 ? '' : 's' %></span>
+        </div>
+    </div>
+
+    <div class="detail-grid">
+        <!-- Item information -->
+        <section class="card">
+            <h2 class="card-title">Item information</h2>
+            <dl class="info-list">
+                <dt>Item</dt><dd><%= item.item %></dd>
+                <dt>Brand</dt><dd><%= item.brand || '—' %></dd>
+                <dt>Vendor</dt><dd><%= item.vendor || '—' %></dd>
+                <dt>Catalog #</dt><dd><%= item.catalog || '—' %></dd>
+                <dt>Category</dt><dd><%= item.type || '—' %></dd>
+                <dt>Stored</dt><dd><%= stored.join(', ') || '—' %></dd>
+                <dt>Stocked in</dt><dd><%= stocked.join(', ') || '—' %></dd>
+                <dt>Current / Min / Max</dt><dd><%= num(item.currentquantity, 0) %> / <%= num(item.minimumquantity, 0) %> / <%= num(item.maximumquantity, 0) %></dd>
+                <dt>Cost per unit</dt><dd><%= money(item.cost) %></dd>
+                <dt>Price used for spend</dt><dd><%= money(details.price.cost) %> <span class="muted">(<%= priceSourceLabel %>)</span></dd>
+                <dt>Cycle counts</dt><dd><%= item.useCycleCount === false ? 'Off' : 'Every ' + (item.cycleCountInterval || 90) + ' days' %></dd>
+                <dt>Last cycle count</dt><dd><%= day(item.lastCycleCount) %></dd>
+                <dt>Last used</dt><dd><%= day(item.lastUsedDate) %></dd>
+                <dt>Order frequency period</dt><dd><%= item.orderFrequencyPeriod || 30 %> days</dd>
+                <dt>Last reviewed</dt><dd><%= day(item.lastReviewedDate) %></dd>
+                <dt>Added</dt><dd><%= day(item.createdAt) %></dd>
+                <dt>Last updated</dt><dd><%= day(item.updatedAt) %></dd>
+            </dl>
+
+            <% if (item.alternateItems && item.alternateItems.length) { %>
+                <h3 class="sub-title">Alternates</h3>
+                <ul class="plain-list">
+                    <% item.alternateItems.forEach(function(a) { %>
+                        <li><%= [a.brand, a.vendor, a.catalogNumber ? 'Cat# ' + a.catalogNumber : null].filter(Boolean).join(' · ') || '—' %></li>
+                    <% }); %>
+                </ul>
+            <% } %>
+
+            <% if ((item.activeQuote && item.activeQuote.quoteId) || (item.activePrepaid && item.activePrepaid.prepaidId)) { %>
+                <h3 class="sub-title">Pricing</h3>
+                <ul class="plain-list">
+                    <% if (item.activeQuote && item.activeQuote.quoteId) { var aq = item.activeQuote; %>
+                        <li><a href="/quotes/<%= aq.quoteId %>">Quote #<%= aq.quoteNumber || '—' %></a> from <%= aq.vendor || 'vendor' %>:
+                            <strong><%= aq.quotedPrice != null ? money(aq.quotedPrice) : '—' %></strong>
+                            <span class="muted">expires <%= day(aq.expirationDate) %></span></li>
+                    <% } %>
+                    <% if (item.activePrepaid && item.activePrepaid.prepaidId) { var ap = item.activePrepaid; %>
+                        <li><a href="/quotes#prepaid">Prepaid<%= ap.referenceNumber ? ' #' + ap.referenceNumber : '' %></a> from <%= ap.vendor || 'vendor' %>:
+                            <strong><%= ap.unitPrice != null ? money(ap.unitPrice) : '—' %></strong> / unit
+                            <span class="muted"><%= dayUtc(ap.startDate) %> – <%= dayUtc(ap.endDate) %></span></li>
+                    <% } %>
+                </ul>
+            <% } %>
+        </section>
+
+        <!-- Future outlook -->
+        <section class="card">
+            <h2 class="card-title">Future outlook</h2>
+            <p class="card-sub">Based on average usage over the last <%= o.lookbackDays %> days and a <%= o.leadTimeDays %>-day lead time.</p>
+            <% if (o.avgDaily <= 0) { %>
+                <p class="note">No usage recorded in the last <%= o.lookbackDays %> days, so there's nothing to project from yet.</p>
+            <% } %>
+            <dl class="info-list">
+                <dt>Average usage</dt><dd><%= num(o.avgDaily * 7) %> / week · <%= num(o.avgMonthly) %> / month</dd>
+                <dt>Stock lasts</dt><dd><%= o.daysOfStock == null ? '—' : num(o.daysOfStock, 0) + ' days (until ~' + day(o.stockoutDate) + ')' %></dd>
+                <dt>Including on order</dt><dd><%= o.daysOfStockWithOrders == null ? '—' : num(o.daysOfStockWithOrders, 0) + ' days' %></dd>
+                <dt>Hits minimum</dt>
+                <dd>
+                    <% if (o.belowMin) { %><span class="flag flag-warn">At or below minimum now</span>
+                    <% } else if (o.minDate) { %>~<%= day(o.minDate) %>
+                    <% } else { %>—<% } %>
+                </dd>
+                <dt>Reorder by</dt>
+                <dd>
+                    <% if (o.reorderNow) { %><span class="flag flag-warn">Now</span><% if (o.reorderBy) { %> <span class="muted">(lead time is <%= o.leadTimeDays %> days)</span><% } %>
+                    <% } else if (o.reorderBy) { %>~<%= day(o.reorderBy) %><% if (o.onOrder > 0) { %> <span class="muted">(counting <%= num(o.onOrder, 0) %> on order)</span><% } %>
+                    <% } else { %>—<% } %>
+                </dd>
+                <dt>Suggested order</dt><dd><%= o.suggestedOrder > 0 ? num(o.suggestedOrder, 0) + ' units' : 'None needed' %><% if (o.onOrder > 0) { %> <span class="muted">(after <%= num(o.onOrder, 0) %> on order)</span><% } %></dd>
+                <% if (o.prepaidMonthlyQty > 0) { %>
+                    <dt>Prepaid deliveries</dt><dd><%= num(o.prepaidMonthlyQty, 0) %> / month still to come</dd>
+                <% } %>
+                <dt>Projected spend</dt><dd><%= money(o.projectedSpend30) %> next 30 days · <%= money(o.projectedSpend90) %> next 90 days</dd>
+                <dt>Next cycle count</dt>
+                <dd>
+                    <% if (item.useCycleCount === false) { %>Off
+                    <% } else if (!item.lastCycleCount) { %><span class="flag flag-warn">Never counted</span>
+                    <% } else if (o.cycleCountOverdue) { %><span class="flag flag-warn">Overdue since <%= day(o.nextCycleCount) %></span>
+                    <% } else { %><%= day(o.nextCycleCount) %><% } %>
+                </dd>
+            </dl>
+        </section>
+    </div>
+
+    <!-- Usage & spend -->
+    <section class="card">
+        <h2 class="card-title">Usage &amp; spend</h2>
+        <table class="mini-table">
+            <thead><tr><th></th><th>Last 30 days</th><th>Last 90 days</th><th>Last 365 days</th><th>All time</th></tr></thead>
+            <tbody>
+                <tr><th>Used</th><% details.windows.forEach(function(w){ %><td><%= num(w.used, 0) %></td><% }); %><td><%= num(details.totals.used, 0) %></td></tr>
+                <tr><th>Spend</th><% details.windows.forEach(function(w){ %><td><%= money(w.spend) %></td><% }); %><td><%= money(details.totals.spend) %></td></tr>
+            </tbody>
+        </table>
+
+        <div class="chart-grid">
+            <div class="chart" data-chart>
+                <h3 class="chart-title">Units used per month</h3>
+                <div class="bars" role="img" aria-label="Units used per month, last 12 months">
+                    <% details.months.forEach(function(m) { var h = maxUsed > 0 ? Math.max(m.used > 0 ? 2 : 0, m.used / maxUsed * 100) : 0; %>
+                        <div class="bar-col" data-tip="<%= m.label %>: <%= num(m.used, 0) %> used" tabindex="0">
+                            <div class="bar" style="height: <%= h.toFixed(1) %>%"></div>
+                        </div>
+                    <% }); %>
+                </div>
+                <div class="bar-labels"><% details.months.forEach(function(m) { %><span><%= m.label.split(' ')[0] %></span><% }); %></div>
+            </div>
+            <div class="chart" data-chart>
+                <h3 class="chart-title">Spend per month</h3>
+                <div class="bars" role="img" aria-label="Spend per month, last 12 months">
+                    <% details.months.forEach(function(m) { var h = maxSpend > 0 ? Math.max(m.spend > 0 ? 2 : 0, m.spend / maxSpend * 100) : 0; %>
+                        <div class="bar-col" data-tip="<%= m.label %>: <%= money(m.spend) %>" tabindex="0">
+                            <div class="bar" style="height: <%= h.toFixed(1) %>%"></div>
+                        </div>
+                    <% }); %>
+                </div>
+                <div class="bar-labels"><% details.months.forEach(function(m) { %><span><%= m.label.split(' ')[0] %></span><% }); %></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Open orders + prepaid -->
+    <% if (details.incoming.length || details.prepaid.length) { %>
+    <div class="detail-grid">
+        <section class="card">
+            <h2 class="card-title">Open orders</h2>
+            <% if (details.incoming.length) { %>
+                <table class="mini-table">
+                    <thead><tr><th>Order</th><th>Placed</th><th>By</th><th>Still to arrive</th><th>Expected</th></tr></thead>
+                    <tbody>
+                        <% details.incoming.forEach(function(x) { %>
+                            <tr><td><%= x.orderNumber %></td><td><%= day(x.createdAt) %></td><td><%= x.createdBy || '—' %></td><td><%= num(x.remaining, 0) %></td><td><%= day(x.expectedDeliveryDate) %></td></tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            <% } else { %><p class="note">No open orders.</p><% } %>
+        </section>
+        <section class="card">
+            <h2 class="card-title">Prepaid deliveries</h2>
+            <% if (details.prepaid.length) { %>
+                <table class="mini-table">
+                    <thead><tr><th>Vendor</th><th>Qty / month</th><th>Term</th><th>Received</th></tr></thead>
+                    <tbody>
+                        <% details.prepaid.forEach(function(p) { %>
+                            <tr><td><%= p.vendor %><%= p.referenceNumber ? ' #' + p.referenceNumber : '' %></td><td><%= num(p.quantityPerMonth, 0) %></td><td><%= dayUtc(p.startDate) %> – <%= dayUtc(p.endDate) %></td><td><%= p.received %>/<%= p.totalMonths %></td></tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            <% } else { %><p class="note">No prepaid deliveries.</p><% } %>
+        </section>
+    </div>
+    <% } %>
+
+    <!-- History -->
+    <section class="card">
+        <h2 class="card-title">History</h2>
+        <p class="card-sub"><%= historyCount > history.length ? 'Latest ' + history.length + ' of ' + historyCount + ' records' : historyCount + ' record' + (historyCount === 1 ? '' : 's') %></p>
+        <% if (history.length) { %>
+            <div class="table-scroll">
+                <table class="mini-table history-table">
+                    <thead><tr><th>Date</th><th>Change</th><th>Qty change</th><th>Before → After</th><th>Cost</th><th>By</th><th>Notes</th></tr></thead>
+                    <tbody>
+                        <% history.forEach(function(h) {
+                            var q = h.quantityChange;
+                            var cost = (q || 0) < 0 ? (h.totalCost > 0 ? h.totalCost : Math.abs(q) * (h.costPerUnit || 0)) : null;
+                        %>
+                            <tr>
+                                <td class="nowrap"><%= dateTime(h.changeDate) %></td>
+                                <td><span class="type type-<%= h.changeType %>"><%= typeLabels[h.changeType] || h.changeType %></span></td>
+                                <td class="num <%= q > 0 ? 'pos' : (q < 0 ? 'neg' : '') %>"><%= q == null ? '' : (q > 0 ? '+' : '') + num(q, 2) %></td>
+                                <td class="nowrap"><%= h.previousQuantity != null && h.newQuantity != null ? num(h.previousQuantity, 2) + ' → ' + num(h.newQuantity, 2) : '' %></td>
+                                <td class="num"><%= cost ? money(cost) : '' %></td>
+                                <td><%= h.userId || '' %></td>
+                                <td class="notes"><%= h.notes || '' %></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+        <% } else { %><p class="note">No history yet.</p><% } %>
+    </section>
+</div>
+
+<div class="chart-tip" id="chartTip" hidden></div>
+<script src="/itemDetail.js"></script>
+</body>
+</html>

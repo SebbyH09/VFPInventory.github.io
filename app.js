@@ -138,6 +138,10 @@ app.set('views', __dirname + '/views')
 app.set('layout', 'layouts/layout')
 app.use(expressLayouts)
 
+// Who is signed in: their linked name (Settings → Names) or email, as req.actor
+const { attachActor } = require('./services/people');
+app.use(attachActor);
+
 
 
 

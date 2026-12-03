@@ -21,9 +21,19 @@
 
 .dash {
     padding: 24px 28px 96px;
-    max-width: 1440px;
-    margin: 0 auto;
+    width: 100%;
+    min-height: 100vh;
+    box-sizing: border-box;
     color: var(--dash-ink);
+}
+
+.dash-eyebrow {
+    margin: 0 0 2px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
 }
 
 .dash-header {
@@ -37,7 +47,7 @@
 
 .dash-title {
     margin: 0;
-    font-size: 24px;
+    font-size: 26px;
     font-weight: 700;
 }
 

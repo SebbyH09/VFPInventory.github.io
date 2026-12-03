@@ -2,10 +2,13 @@ const express = require('express');
 const router = express.Router();
 const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
+const { unitCost } = require('../services/pricing');
 const Order = require('../models/Order');
 const Settings = require('../models/Settings');
 const Location = require('../models/Location');
+const PrepaidDelivery = require('../models/PrepaidDelivery');
 const requireAuth = require('../Middleware/auth');
+const { buildItemDetails } = require('../services/itemDetails');
 
 // GET route - render page with existing inventory
 router.get('/', requireAuth, async (req, res) => {
@@ -65,6 +68,39 @@ router.get('/', requireAuth, async (req, res) => {
     }
 });
 
+// GET /entry/item/:id - details page for one item: all its info, history,
+// usage, spend and future outlook
+router.get('/item/:id', requireAuth, async (req, res) => {
+    try {
+        const item = await inventory.findById(req.params.id).lean().catch(() => null);
+        if (!item) return res.status(404).redirect('/entry');
+
+        const [history, openOrders, prepaid, settings] = await Promise.all([
+            InventoryHistory.find({ itemId: item._id }).sort({ changeDate: -1 }).limit(5000).lean(),
+            Order.find({ status: { $in: ['open', 'partial'] }, 'items.itemId': item._id }).sort({ createdAt: -1 }).lean(),
+            PrepaidDelivery.find({ inventoryItemId: item._id }).sort({ endDate: -1 }).lean(),
+            Settings.getSettings()
+        ]);
+
+        const details = buildItemDetails({
+            item, history, openOrders, prepaid, settings,
+            countMonths: PrepaidDelivery.countMonths
+        });
+
+        res.render('itemDetail', {
+            item,
+            history: history.slice(0, 250),
+            historyCount: history.length,
+            details,
+            settings,
+            user: req.session.user
+        });
+    } catch (error) {
+        console.error('[entry] Item details error:', error.message);
+        res.redirect('/entry');
+    }
+});
+
 // POST route - save new inventory
 router.post("/", requireAuth, async (req, res) => {
     try {
@@ -120,7 +156,7 @@ router.post("/", requireAuth, async (req, res) => {
                 newQuantity: item.currentquantity,
                 quantityChange: item.currentquantity,
                 notes: 'Item created',
-                userId: req.session.user?.email || 'unknown'
+                userId: req.actor
             }));
             await InventoryHistory.insertMany(historyEntries);
         }
@@ -155,7 +191,7 @@ router.post("/", requireAuth, async (req, res) => {
                     if (update.changes.currentquantity !== undefined &&
                         oldItem.currentquantity !== update.changes.currentquantity) {
                         const qtyChange = update.changes.currentquantity - oldItem.currentquantity;
-                        const costPerUnit = updatedItem.cost || oldItem.cost || 0;
+                        const costPerUnit = unitCost(updatedItem) || unitCost(oldItem);
                         await InventoryHistory.create({
                             itemId: updatedItem._id,
                             itemName: updatedItem.item,
@@ -166,7 +202,7 @@ router.post("/", requireAuth, async (req, res) => {
                             costPerUnit: costPerUnit,
                             totalCost: Math.abs(qtyChange) * costPerUnit,
                             notes: 'Quantity updated via edit',
-                            userId: req.session.user?.email || 'unknown'
+                            userId: req.actor
                         });
                     }
                 }
@@ -209,7 +245,7 @@ router.patch("/:id/toggle-active", requireAuth, async (req, res) => {
             itemName: item.item,
             changeType: 'item_updated',
             notes: newStatus ? 'Item reactivated' : 'Item marked inactive',
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({
@@ -314,7 +350,7 @@ router.patch('/:id/adopt-recommendations', requireAuth, async (req, res) => {
             itemName: item.item,
             changeType: 'item_updated',
             notes: `Adopted recommendations: Min ${oldMin} → ${minimumquantity}, Max ${oldMax} → ${maximumquantity}`,
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({ message: 'Recommendations adopted successfully', item });
@@ -351,7 +387,7 @@ router.delete("/:id", requireAuth, async (req, res) => {
             changeType: 'item_deleted',
             previousQuantity: deletedItem.currentquantity,
             notes: 'Item deleted',
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({

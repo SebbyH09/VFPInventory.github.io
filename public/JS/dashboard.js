@@ -280,7 +280,21 @@ function getRowItemData(row) {
 
 // ---------- Init ----------
 
+// ---------- Greeting (uses the viewer's local time) ----------
+
+function initGreeting() {
+    const el = document.getElementById('dashGreeting');
+    if (!el) return;
+    const hour = new Date().getHours();
+    const part = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const name = el.getAttribute('data-name');
+    el.textContent = part + (name ? ', ' + name : '');
+    const dateEl = document.getElementById('dashDate');
+    if (dateEl) dateEl.textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+    initGreeting();
     initConsumption();
     initDeliveryEditing();
 

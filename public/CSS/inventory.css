@@ -240,7 +240,7 @@
 }
 
 #mainTable1 tbody tr:hover {
-    background-color: #f9fafb;
+    background-color: #e2e8f0;
 }
 
 #mainTable1 tbody tr:last-child td {
@@ -319,7 +319,7 @@
 }
 
 #mainTable1 tbody tr:hover .actions-cell {
-    background-color: #f9fafb;
+    background-color: #e2e8f0;
 }
 
 .actions-cell button {
@@ -339,6 +339,25 @@
 
 .row-edit-btn:hover {
     background-color: #2563eb;
+}
+
+.row-details-btn {
+    display: inline-block;
+    margin: 2px;
+    background-color: #fff;
+    color: #1e293b;
+    padding: 4px 11px;
+    font-size: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.row-details-btn:hover {
+    background-color: #f1f5f9;
+    border-color: #94a3b8;
 }
 
 .delete-btn {
@@ -1395,3 +1414,5 @@ body.modal-open .table-wrapper {
 .quote-orig { text-decoration: line-through; color: #94a3b8; }
 .quote-exp { color: #64748b; font-size: 11px; }
 .quote-tag.quote-expired .quote-exp { color: #b91c1c; font-weight: 600; }
+.quote-cell .quote-tag + .quote-tag { margin-top: 4px; }
+.prepaid-tag .quote-tag-number { color: #7c3aed; }

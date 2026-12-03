@@ -180,7 +180,29 @@
                                                 <span class="quote-exp">exp <%= qExp.toLocaleDateString() %><% if (qDaysLeft !== null && qDaysLeft < 0) { %> (expired)<% } else if (qDaysLeft !== null && qDaysLeft <= 30) { %> (<%= qDaysLeft %>d)<% } %></span>
                                             <% } %>
                                         </a>
-                                    <% } else { %>
+                                    <% } %>
+                                    <% if (item.activePrepaid && item.activePrepaid.prepaidId) {
+                                        var ap = item.activePrepaid;
+                                        var pEnd = ap.endDate ? new Date(ap.endDate) : null;
+                                        var pStart = ap.startDate ? new Date(ap.startDate) : null;
+                                        var pToday = new Date(); pToday.setHours(0,0,0,0);
+                                        var pDaysLeft = pEnd ? Math.ceil((pEnd - pToday) / (1000*60*60*24)) : null;
+                                        var pUpcoming = pStart && pStart > pToday;
+                                        var pClass = pDaysLeft !== null && pDaysLeft < 0 ? 'quote-expired' : (pDaysLeft !== null && pDaysLeft <= 30 ? 'quote-soon' : '');
+                                    %>
+                                        <a class="quote-tag prepaid-tag <%= pClass %>" href="/quotes#prepaid" title="View prepaid delivery">
+                                            <span class="quote-tag-number">Prepaid<%= ap.referenceNumber ? ' #' + ap.referenceNumber : '' %></span>
+                                            <span class="quote-tag-prices">
+                                                <% if (ap.unitPrice != null) { %>
+                                                    <span class="quote-new">$<%= Number(ap.unitPrice).toFixed(2) %></span>
+                                                <% } %>
+                                            </span>
+                                            <% if (pEnd) { %>
+                                                <span class="quote-exp"><%= pUpcoming ? 'starts ' + pStart.toLocaleDateString(undefined, { timeZone: 'UTC' }) : 'ends ' + pEnd.toLocaleDateString(undefined, { timeZone: 'UTC' }) %><% if (pDaysLeft !== null && pDaysLeft < 0) { %> (ended)<% } else if (!pUpcoming && pDaysLeft !== null && pDaysLeft <= 30) { %> (<%= pDaysLeft %>d)<% } %></span>
+                                            <% } %>
+                                        </a>
+                                    <% } %>
+                                    <% if (!(item.activeQuote && item.activeQuote.quoteId) && !(item.activePrepaid && item.activePrepaid.prepaidId)) { %>
                                         <span class="quote-none">—</span>
                                     <% } %>
                                 </td>
@@ -195,6 +217,7 @@
                                 <td class="actions-cell">
                                     <button class="delete-btn hidden">Delete</button>
                                     <button class="row-edit-btn">Edit</button>
+                                    <a class="row-details-btn" href="/entry/item/<%= item._id %>">Details</a>
                                 </td>
                             </tr>
                         <% }); %>

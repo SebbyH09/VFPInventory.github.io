@@ -12,6 +12,11 @@ const mongoose = require('mongoose');
 const DeliveryLogSchema = new mongoose.Schema({
   receivedAt: { type: Date, default: Date.now },
   quantity:   { type: Number, default: null },
+  // Value of this delivery (shown on the Quotes page; spend is counted on usage)
+  spend:      { type: Number, default: null },
+  // InventoryHistory record written when the delivery was received
+  // (null when the prepaid delivery isn't linked to an inventory item)
+  historyId:  { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryHistory', default: null },
   loggedBy:   { type: String, default: null }
 });
 
@@ -62,6 +67,31 @@ function countMonths(start, end) {
   return Math.max(0, months);
 }
 
+// Value of one monthly delivery: the total prepaid spread over the months,
+// else qty × unit price, else qty × the linked inventory item's cost.
+function monthlySpend(p, itemCost) {
+  const months = countMonths(p.startDate, p.endDate);
+  if (p.amountPaid != null && months > 0) return round2(p.amountPaid / months);
+  if (p.unitPrice != null) return round2(p.unitPrice * (p.quantityPerMonth || 0));
+  if (itemCost) return round2(itemCost * (p.quantityPerMonth || 0));
+  return 0;
+}
+
+function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+// Price per unit: the unit price if entered, else the total prepaid spread
+// over every unit delivered across the term.
+function unitPrice(p) {
+  if (p.unitPrice != null) return p.unitPrice;
+  const units = countMonths(p.startDate, p.endDate) * (p.quantityPerMonth || 0);
+  if (p.amountPaid != null && units > 0) return Math.round(p.amountPaid / units * 10000) / 10000;
+  return null;
+}
+
 PrepaidDeliverySchema.statics.countMonths = countMonths;
+PrepaidDeliverySchema.statics.unitPrice = unitPrice;
+PrepaidDeliverySchema.statics.monthlySpend = monthlySpend;
 
 module.exports = mongoose.model('PrepaidDelivery', PrepaidDeliverySchema);

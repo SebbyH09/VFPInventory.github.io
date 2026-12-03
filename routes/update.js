@@ -140,7 +140,7 @@ router.post('/:id/acknowledge', requireAuth, async (req, res) => {
             itemName: item.item,
             changeType: 'item_updated',
             notes: 'Reviewed via Update page — no changes needed',
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({

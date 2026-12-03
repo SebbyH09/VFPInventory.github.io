@@ -67,6 +67,7 @@
                 </div>
 
                 <div class="notes-section" id="notes-section" style="display: none;">
+                    <%- include('partials/namePicker', { people: typeof people !== 'undefined' ? people : [], pickerId: 'incomingPerson' }) %>
                     <input type="text" id="order-notes" placeholder="Order notes (optional)...">
                 </div>
 
@@ -105,6 +106,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
     <script src="/fuzzySearch.js"></script>
+    <script src="/namePicker.js"></script>
     <script defer src="/incomingOrders.js"></script>
 </body>
 </html>

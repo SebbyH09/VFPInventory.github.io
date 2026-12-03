@@ -150,6 +150,7 @@ function formatChangeType(type) {
         'quantity_consumed': 'Quantity Consumed',
         'item_used': 'Item Used',
         'order_placed': 'Order Placed',
+        'prepaid_received': 'Prepaid Delivery Received',
         'cycle_count': 'Cycle Count',
         'item_created': 'Item Created',
         'item_updated': 'Item Updated',

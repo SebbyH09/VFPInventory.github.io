@@ -3,8 +3,9 @@ const router = express.Router();
 const InventoryHistory = require('../models/InventoryHistory');
 const ListedInventoryItem = require('../models/ListedInventoryItem');
 
+const { getSpend, isConsumption } = require('../services/usageStats');
+
 const DAY_MS = 1000 * 60 * 60 * 24;
-const CONSUMPTION_TYPES = ['quantity_consumed', 'quantity_change', 'item_used'];
 
 // Parse a comma-separated query param into a de-duplicated array of strings
 function parseList(value) {
@@ -51,16 +52,6 @@ function bucketKeys(start, end, granularity) {
     if (!seen.has(k)) { seen.add(k); keys.push(k); }
   }
   return keys;
-}
-
-// Spend attributed to a history record
-function getSpend(record) {
-  if (record.totalCost > 0) return record.totalCost;
-  return Math.abs(record.quantityChange || 0) * (record.costPerUnit || 0);
-}
-
-function isConsumption(r) {
-  return (r.quantityChange || 0) < 0 && CONSUMPTION_TYPES.includes(r.changeType);
 }
 
 function round2(n) {

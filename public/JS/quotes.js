@@ -3,7 +3,7 @@
  *
  * Two pages share this file:
  *   - /quotes           (list + upload): dropzone, delete, prepaid deliveries
- *   - /quotes/:id        (review): edit header, edit line items, approve/reject
+ *   - /quotes/:id        (quote page): edit details, add / link / edit / remove lines
  * Each block guards on the presence of its elements so nothing runs on the
  * wrong page.
  */
@@ -53,7 +53,7 @@
           uploadBtn.disabled = true;
           const label = uploadBtn.querySelector('.btn-label');
           const spinner = uploadBtn.querySelector('.btn-spinner');
-          if (label) label.textContent = 'Parsing…';
+          if (label) label.textContent = 'Uploading…';
           if (spinner) spinner.hidden = false;
         }
       });
@@ -242,6 +242,10 @@
           body: JSON.stringify(body)
         });
         const data = await res.json();
+        if (res.ok) {
+          const title = document.querySelector('.page-title');
+          if (title) title.textContent = (body.vendor || 'New quote') + (body.quoteNumber ? ' #' + body.quoteNumber : '');
+        }
         if (hint) {
           hint.textContent = res.ok ? 'Saved ✓' : (data.message || 'Save failed');
           hint.className = 'save-hint ' + (res.ok ? 'ok' : 'err');
@@ -255,47 +259,113 @@
     });
   }
 
-  // Persist a line-item field edit on change.
-  detail.querySelectorAll('.line-item-card').forEach((card) => {
-    const index = card.getAttribute('data-index');
+  // Add a line: pick the item, type the price, add.
+  const addForm = document.getElementById('addLineForm');
+  if (addForm) {
+    const itemSel = document.getElementById('alItem');
+    const catalog = document.getElementById('alCatalog');
+    const original = document.getElementById('alOriginal');
+    itemSel.addEventListener('change', () => {
+      const opt = itemSel.selectedOptions[0];
+      if (!opt || !opt.value) return;
+      if (!catalog.value) catalog.value = opt.getAttribute('data-catalog') || '';
+      const cost = Number(opt.getAttribute('data-cost') || 0);
+      original.placeholder = cost ? 'Current cost ' + money(cost) : 'Current cost';
+    });
 
-    card.querySelectorAll('.li-input').forEach((input) => {
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!itemSel.value) { alert('Choose the inventory item this price is for.'); itemSel.focus(); return; }
+      const price = val('alPrice');
+      if (price === '') { alert('Enter the quoted price.'); document.getElementById('alPrice').focus(); return; }
+      const btn = document.getElementById('addLineBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/quotes/' + quoteId + '/lines', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            inventoryItemId: itemSel.value,
+            catalogNumber: val('alCatalog'),
+            quantity: val('alQty'),
+            unit: val('alUnit'),
+            quotedPrice: price,
+            originalPrice: val('alOriginal')
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          window.location.reload();
+        } else {
+          alert(data.message || 'Could not add the item.');
+          btn.disabled = false;
+        }
+      } catch (err) {
+        alert('Could not add the item.');
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // Existing lines: save field edits, link unlinked lines, remove lines.
+  detail.querySelectorAll('.line-row').forEach((row) => {
+    const index = row.getAttribute('data-index');
+
+    row.querySelectorAll('.li-input').forEach((input) => {
       input.addEventListener('change', async () => {
         const field = input.getAttribute('data-field');
         const body = {};
         body[field] = input.value;
         try {
-          await fetch('/quotes/' + quoteId + '/line/' + index, {
+          const res = await fetch('/quotes/' + quoteId + '/line/' + index, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
           });
-          flash(input);
-        } catch (err) { /* non-fatal */ }
+          if (res.ok) {
+            flash(input);
+          } else {
+            const data = await res.json().catch(() => ({}));
+            alert(data.message || 'Could not save that change.');
+          }
+        } catch (err) {
+          alert('Could not save that change.');
+        }
       });
     });
 
-    // Approve & tie
-    const approveBtn = card.querySelector('.li-approve-btn');
-    if (approveBtn) {
-      approveBtn.addEventListener('click', async () => {
-        const select = card.querySelector('.li-inventory-select');
+    const linkBtn = row.querySelector('.li-approve-btn');
+    if (linkBtn) {
+      linkBtn.addEventListener('click', async () => {
+        const select = row.querySelector('.li-inventory-select');
         const inventoryItemId = select ? select.value : '';
         if (!inventoryItemId) {
-          alert('Choose an inventory item to tie this quote line to.');
+          alert('Choose the inventory item for this line.');
+          if (select) select.focus();
           return;
         }
-        const quotedPrice = fieldVal(card, 'quotedPrice');
-        const originalPrice = fieldVal(card, 'originalPrice');
-        await postLine(index, 'approve', { inventoryItemId, quotedPrice, originalPrice });
+        await postLine(index, 'approve', {
+          inventoryItemId,
+          quotedPrice: fieldVal(row, 'quotedPrice'),
+          originalPrice: fieldVal(row, 'originalPrice')
+        });
       });
     }
 
-    const rejectBtn = card.querySelector('.li-reject-btn');
-    if (rejectBtn) rejectBtn.addEventListener('click', () => postLine(index, 'reject', {}));
-
-    const resetBtn = card.querySelector('.li-reset-btn');
-    if (resetBtn) resetBtn.addEventListener('click', () => postLine(index, 'reset', {}));
+    const removeBtn = row.querySelector('.li-remove-btn');
+    if (removeBtn) {
+      removeBtn.addEventListener('click', async () => {
+        if (!confirm('Remove this line? If it is linked, the item stops using this quote price.')) return;
+        try {
+          const res = await fetch('/quotes/' + quoteId + '/line/' + index, { method: 'DELETE' });
+          const data = await res.json();
+          if (res.ok) window.location.reload();
+          else alert(data.message || 'Could not remove the line.');
+        } catch (err) {
+          alert('Could not remove the line.');
+        }
+      });
+    }
   });
 
   async function postLine(index, action, body) {

@@ -1,17 +1,17 @@
 /**
  * Quote.js — Mongoose Model
  *
- * Stores vendor quotes uploaded as PDFs. A quote is run through a first-pass
- * PDF parser (services/quoteParser.js) that pulls out the vendor, quote number,
- * dates and a list of line items. The user then reviews each line item and
- * approves the ones that should be tied to an existing inventory item.
+ * Stores vendor quotes uploaded as a PDF or image. The file is kept so the
+ * quote page can show a preview beside the entry form; the user then types in
+ * the vendor, quote number and dates, and adds a line for each inventory item
+ * the quote covers with the prices from the quote.
  *
  * Lifecycle:
- *   PDF uploaded
+ *   File uploaded
  *       ↓
- *   [status: pending_review]   ← parsed, waiting for the user to approve items
- *       ↓  (as line items get approved / rejected)
- *   [status: reviewed]         ← every line item has been actioned
+ *   [status: pending_review]   ← waiting for the user to enter / link items
+ *       ↓  (as line items get linked)
+ *   [status: reviewed]         ← every line item is linked to an inventory item
  *
  * When a line item is approved and linked to an inventory item, that inventory
  * item's `activeQuote` field is updated so the current quote / price shows up
@@ -23,7 +23,7 @@ const mongoose = require('mongoose');
 const QuoteLineItemSchema = new mongoose.Schema({
   lineNumber:    { type: Number, default: null },
   catalogNumber: { type: String, default: null },
-  description:   { type: String, required: true },
+  description:   { type: String, default: '' },
   quantity:      { type: Number, default: null },
   unit:          { type: String, default: null },
 
@@ -53,10 +53,13 @@ const QuoteSchema = new mongoose.Schema({
   source:   { type: String, default: 'pdf_upload' },
   fileName: { type: String, default: null },
 
-  // ── Raw PDF text (kept as a fallback if parsing missed something) ──
-  rawText:  { type: String, default: '' },
+  // ── The uploaded file, shown as a preview on the quote page ──
+  // Not loaded unless asked for (.select('+fileData')).
+  fileData: { type: Buffer, select: false },
+  fileType: { type: String, default: null },   // application/pdf, image/png, …
+  fileSize: { type: Number, default: null },
 
-  // ── Parsed header fields ──
+  // ── Header fields (entered by the user) ──
   vendor:         { type: String, default: null },
   quoteNumber:    { type: String, default: null },
   quoteDate:      { type: String, default: null },   // YYYY-MM-DD string
@@ -64,9 +67,6 @@ const QuoteSchema = new mongoose.Schema({
 
   // ── Line items ──
   lineItems: [QuoteLineItemSchema],
-
-  // Fields the parser couldn't confidently extract
-  warnings: [String],
 
   // ── Workflow status ──
   status: {

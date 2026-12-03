@@ -196,6 +196,8 @@ document.addEventListener('DOMContentLoaded', function () {
     submitBtn.addEventListener('click', async function () {
         const entries = Object.values(CartManager.getOrderCart());
         if (entries.length === 0) return;
+        const personName = window.NamePicker ? NamePicker.value(document.getElementById('orderPerson')) : '';
+        if (personName === null) return;
 
         const items = entries.map(entry => {
             const variant = variantOf(entry);
@@ -218,7 +220,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const response = await fetch('/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: items, notes: notesEl.value.trim() })
+                body: JSON.stringify({ items: items, notes: notesEl.value.trim(), personName: personName })
             });
             const result = await response.json();
             if (response.ok) {

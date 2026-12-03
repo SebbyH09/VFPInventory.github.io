@@ -15,8 +15,15 @@
 <div class="dash">
     <header class="dash-header">
         <div>
-            <h1 class="dash-title">Dashboard</h1>
-            <p class="dash-subtitle"><%= new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) %></p>
+            <%
+                var greetName = (typeof linkedName !== 'undefined' && linkedName)
+                    ? linkedName.split(' ')[0]
+                    : ((user && user.email) ? user.email.split('@')[0].split(/[._-]/)[0] : '');
+                if (greetName) greetName = greetName.charAt(0).toUpperCase() + greetName.slice(1);
+            %>
+            <p class="dash-eyebrow">Dashboard</p>
+            <h1 class="dash-title dash-greeting" id="dashGreeting" data-name="<%= greetName %>">Hello<%= greetName ? ', ' + greetName : '' %></h1>
+            <p class="dash-subtitle" id="dashDate"><%= new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) %></p>
         </div>
         <div class="dash-header-actions">
             <a href="/cycle-counts" class="dash-btn dash-btn-ghost">Cycle counts</a>
