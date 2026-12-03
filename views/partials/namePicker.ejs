@@ -1,6 +1,10 @@
-<%# Name dropdown for recording who used items / placed an order. Expects `people` (array of names) and `pickerId`. %>
+<%# Name dropdown for recording who used items / placed an order. Expects `people` (array of names) and `pickerId`. A signed-in user linked to a name skips the dropdown. %>
 <% var _people = (typeof people !== 'undefined' && people) ? people : []; %>
-<% if (_people.length > 0) { %>
+<% var _linked = (typeof linkedName !== 'undefined' && linkedName) ? linkedName : null; %>
+<% if (_linked) { %>
+<p class="name-picker-linked">Recording as <strong><%= _linked %></strong></p>
+<select id="<%= pickerId %>" data-name-picker hidden><option value="<%= _linked %>" selected><%= _linked %></option></select>
+<% } else if (_people.length > 0) { %>
 <label class="name-picker" for="<%= pickerId %>">
     <span class="name-picker-label">Your name</span>
     <select id="<%= pickerId %>" data-name-picker>

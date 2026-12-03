@@ -296,7 +296,7 @@ router.post('/receive', requireAuth, async (req, res) => {
                     costPerUnit: unitCost(invItem),
                     totalCost: qtyToReceive * unitCost(invItem),
                     notes: `Received ${qtyToReceive} unit(s) from order ${order.orderNumber}`,
-                    userId: req.session.user?.email || 'unknown'
+                    userId: req.actor
                 });
             }
 
@@ -407,7 +407,7 @@ router.post('/incoming/:id/submit', requireAuth, async (req, res) => {
 
         po.status = 'processed';
         po.syncedAt = new Date();
-        po.syncedBy = req.session.user?.email || 'unknown';
+        po.syncedBy = req.actor;
         await po.save();
 
         res.json({
@@ -472,7 +472,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
                 itemName: oi.itemName,
                 changeType: 'order_cancelled',
                 notes: `Order ${order.orderNumber} cancelled – ${reason.trim()}`,
-                userId: req.session.user?.email || 'unknown'
+                userId: req.actor
             });
         }
 

@@ -16,6 +16,7 @@ router.get('/', requireAuth, async (req, res) => {
             user: req.session.user
         });
     } catch (error) {
+        console.error('[settings] Load error:', error.message);
         res.render('settings', {
             settings: null,
             users: [],
@@ -106,6 +107,27 @@ router.post('/people', requireAuth, async (req, res) => {
         res.json({ message: 'Name added', person: { _id: added._id, name: added.name } });
     } catch (error) {
         res.status(500).json({ message: 'Error adding name' });
+    }
+});
+
+// PATCH - Link a name to a login email (or unlink with an empty email)
+router.patch('/people/:id', requireAuth, async (req, res) => {
+    try {
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const settings = await Settings.getSettings();
+        const person = settings.people.id(req.params.id);
+        if (!person) return res.status(404).json({ message: 'Name not found' });
+        if (email) {
+            const account = await LoginInfo.findOne({ email }).select('_id').lean();
+            if (!account) return res.status(400).json({ message: 'No user account has that email' });
+            const taken = settings.people.find(p => p.email === email && String(p._id) !== req.params.id);
+            if (taken) return res.status(400).json({ message: `${email} is already linked to ${taken.name}` });
+        }
+        person.email = email || null;
+        await settings.save();
+        res.json({ message: email ? `${person.name} linked to ${email}` : `${person.name} unlinked`, person });
+    } catch (error) {
+        res.status(500).json({ message: 'Error linking name' });
     }
 });
 

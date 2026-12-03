@@ -303,7 +303,7 @@ router.post('/update-cycle-count', requireAuth, async (req, res) => {
                 notes: source === 'cycle-counts'
                     ? 'Cycle count performed from Cycle Counts page'
                     : 'Cycle count performed from dashboard',
-                userId: req.session.user?.email || 'unknown'
+                userId: req.actor
             });
         }
 

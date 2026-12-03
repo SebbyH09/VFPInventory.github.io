@@ -347,3 +347,5 @@ main.main-content {
 }
 .name-picker select:focus { outline: 2px solid #93c5fd; outline-offset: 1px; border-color: #3b82f6; }
 .name-picker select.name-picker-missing { border-color: #ef4444; box-shadow: 0 0 0 3px #fee2e2; }
+.name-picker-linked { margin: 0 0 10px; font-size: 13px; color: #374151; }
+.name-picker-linked strong { color: #111827; }

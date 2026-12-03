@@ -156,7 +156,7 @@ router.post("/", requireAuth, async (req, res) => {
                 newQuantity: item.currentquantity,
                 quantityChange: item.currentquantity,
                 notes: 'Item created',
-                userId: req.session.user?.email || 'unknown'
+                userId: req.actor
             }));
             await InventoryHistory.insertMany(historyEntries);
         }
@@ -202,7 +202,7 @@ router.post("/", requireAuth, async (req, res) => {
                             costPerUnit: costPerUnit,
                             totalCost: Math.abs(qtyChange) * costPerUnit,
                             notes: 'Quantity updated via edit',
-                            userId: req.session.user?.email || 'unknown'
+                            userId: req.actor
                         });
                     }
                 }
@@ -245,7 +245,7 @@ router.patch("/:id/toggle-active", requireAuth, async (req, res) => {
             itemName: item.item,
             changeType: 'item_updated',
             notes: newStatus ? 'Item reactivated' : 'Item marked inactive',
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({
@@ -350,7 +350,7 @@ router.patch('/:id/adopt-recommendations', requireAuth, async (req, res) => {
             itemName: item.item,
             changeType: 'item_updated',
             notes: `Adopted recommendations: Min ${oldMin} → ${minimumquantity}, Max ${oldMax} → ${maximumquantity}`,
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({ message: 'Recommendations adopted successfully', item });
@@ -387,7 +387,7 @@ router.delete("/:id", requireAuth, async (req, res) => {
             changeType: 'item_deleted',
             previousQuantity: deletedItem.currentquantity,
             notes: 'Item deleted',
-            userId: req.session.user?.email || 'unknown'
+            userId: req.actor
         });
 
         res.json({

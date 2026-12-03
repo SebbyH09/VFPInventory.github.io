@@ -240,6 +240,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 '</button>';
             peopleList.insertBefore(div, noPeopleText);
             if (noPeopleText) noPeopleText.hidden = true;
+            // Reload so the new name gets its login-link dropdown
+            setTimeout(function() { window.location.reload(); }, 600);
         })
         .catch(function(err) { showToast(err.message || 'Error adding name', 'error'); })
         .finally(function() { addPersonBtn.disabled = false; });
@@ -252,7 +254,38 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function markLinked(sel) { sel.classList.toggle('is-linked', !!sel.value); }
+    document.querySelectorAll('.person-email-select').forEach(markLinked);
+
     if (peopleList) {
+        peopleList.addEventListener('change', function(e) {
+            var sel = e.target.closest('.person-email-select');
+            if (!sel) return;
+            var previous = sel.getAttribute('data-current') || '';
+            sel.disabled = true;
+            fetch('/settings/people/' + sel.getAttribute('data-id'), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: sel.value })
+            })
+            .then(function(res) { return res.json().then(function(d) { return { ok: res.ok, data: d }; }); })
+            .then(function(result) {
+                if (!result.ok) throw new Error(result.data.message);
+                showToast(result.data.message);
+                // Reload so account rows show who they're recorded as
+                setTimeout(function() { window.location.reload(); }, 700);
+            })
+            .catch(function(err) {
+                showToast(err.message || 'Error linking name', 'error');
+                sel.value = previous;
+                markLinked(sel);
+            })
+            .finally(function() { sel.disabled = false; });
+        });
+        document.querySelectorAll('.person-email-select').forEach(function(sel) {
+            sel.setAttribute('data-current', sel.value);
+        });
+
         peopleList.addEventListener('click', function(e) {
             var btn = e.target.closest('.person-remove-btn');
             if (!btn) return;

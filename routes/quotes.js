@@ -123,7 +123,7 @@ router.post('/upload', requireAuth, (req, res) => {
         fileType,
         fileSize:   req.file.size,
         status:     'pending_review',
-        uploadedBy: req.session.user?.email || 'unknown'
+        uploadedBy: req.actor
       });
 
       // Straight to the quote page: preview on the right, fields to fill in.
@@ -253,9 +253,9 @@ router.post('/prepaid', requireAuth, async (req, res) => {
       setFlash(req, 'error', error);
       return res.redirect('/quotes#prepaid');
     }
-    data.createdBy = req.session.user?.email || 'unknown';
+    data.createdBy = req.actor;
     const created = await PrepaidDelivery.create(data);
-    await attachPrepaidToItem(created, req.session.user?.email);
+    await attachPrepaidToItem(created, req.actor);
     setFlash(req, 'success', `Prepaid delivery for ${data.item} added.`);
   } catch (err) {
     console.error('[quotes] Prepaid create error:', err.message);
@@ -283,7 +283,7 @@ router.post('/prepaid/:id', requireAuth, async (req, res) => {
     if (previousItemId && previousItemId !== String(prepaid.inventoryItemId || '')) {
       await detachPrepaidFromItem(prepaid._id, previousItemId);
     }
-    await attachPrepaidToItem(prepaid, req.session.user?.email);
+    await attachPrepaidToItem(prepaid, req.actor);
     setFlash(req, 'success', `Prepaid delivery for ${prepaid.item} updated.`);
   } catch (err) {
     console.error('[quotes] Prepaid update error:', err.message);
@@ -306,7 +306,7 @@ router.post('/prepaid/:id/received', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'All prepaid months have already been received.' });
     }
 
-    const userId = req.session.user?.email || 'unknown';
+    const userId = req.actor;
     const qty = prepaid.quantityPerMonth || 0;
     const invItem = prepaid.inventoryItemId ? await inventory.findById(prepaid.inventoryItemId) : null;
     const spend = PrepaidDelivery.monthlySpend(prepaid, invItem?.cost);
@@ -496,7 +496,7 @@ router.post('/:id/lines', requireAuth, async (req, res) => {
       unit:          (unit || '').trim() || null
     });
     const li = quote.lineItems[quote.lineItems.length - 1];
-    await tieLineToItem(quote, li, item, { quotedPrice: price, originalPrice: orig }, req.session.user?.email);
+    await tieLineToItem(quote, li, item, { quotedPrice: price, originalPrice: orig }, req.actor);
 
     res.json({ message: `${item.item} linked at $${price.toFixed(2)}.`, quote });
   } catch (err) {
@@ -595,7 +595,7 @@ router.post('/:id/line/:index/approve', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Prices must be numbers of 0 or more.' });
     }
     if (!li.description) li.description = item.item;
-    await tieLineToItem(quote, li, item, { quotedPrice: newPrice, originalPrice: origPrice }, req.session.user?.email);
+    await tieLineToItem(quote, li, item, { quotedPrice: newPrice, originalPrice: origPrice }, req.actor);
 
     res.json({ message: 'Line item linked to inventory item.', quote });
   } catch (err) {

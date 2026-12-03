@@ -46,6 +46,7 @@ router.post('/',
                 // password match - CREATE SESSION
                 req.session.userId = user._id;
                 req.session.email = user.email;
+                req.session.user = { id: String(user._id), email: user.email };
                 req.session.isLoggedIn = true;
 
                 return res.redirect('/');

@@ -348,6 +348,18 @@
 }
 .person-remove-btn:hover { color: #ef4444; background: #fee2e2; }
 .add-person-form { display: flex; gap: 8px; }
+.person-item { flex-wrap: wrap; }
+.person-email-select {
+    max-width: 210px;
+    padding: 5px 8px;
+    font-size: 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #fff;
+    color: #374151;
+}
+.person-email-select.is-linked { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+.user-linked-name { display: block; font-size: 12px; color: #059669; font-weight: 600; }
 .add-person-form .settings-input { flex: 1; min-width: 0; }
 
 /* ===== Toast Notification ===== */
