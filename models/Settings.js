@@ -44,6 +44,11 @@ const settingsSchema = new mongoose.Schema({
         default: 30,
         min: 0
     },
+    // Names of the people who use items and place orders. Picked on the
+    // Consume page and when submitting orders (see services/people.js).
+    people: [{
+        name: { type: String, required: true, trim: true }
+    }],
     // Default values for new items
     defaultMinQuantity: {
         type: Number,

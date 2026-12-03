@@ -205,6 +205,72 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // ===== Names =====
+    var addPersonBtn = document.getElementById('addPersonBtn');
+    var personInput = document.getElementById('newPersonName');
+    var peopleList = document.getElementById('peopleList');
+    var noPeopleText = document.getElementById('noPeopleText');
+
+    function addPerson() {
+        var name = personInput.value.trim();
+        if (!name) {
+            showToast('Please enter a name', 'error');
+            return;
+        }
+        addPersonBtn.disabled = true;
+        fetch('/settings/people', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name })
+        })
+        .then(function(res) { return res.json().then(function(d) { return { ok: res.ok, data: d }; }); })
+        .then(function(result) {
+            if (!result.ok) throw new Error(result.data.message);
+            showToast('Name added');
+            personInput.value = '';
+            var p = result.data.person;
+            var div = document.createElement('div');
+            div.className = 'person-item';
+            div.setAttribute('data-id', p._id);
+            div.innerHTML =
+                '<span class="user-avatar">' + escapeHtml(p.name.charAt(0).toUpperCase()) + '</span>' +
+                '<span class="person-name">' + escapeHtml(p.name) + '</span>' +
+                '<button class="person-remove-btn" data-id="' + escapeHtml(String(p._id)) + '" title="Remove name">' +
+                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+                '</button>';
+            peopleList.insertBefore(div, noPeopleText);
+            if (noPeopleText) noPeopleText.hidden = true;
+        })
+        .catch(function(err) { showToast(err.message || 'Error adding name', 'error'); })
+        .finally(function() { addPersonBtn.disabled = false; });
+    }
+
+    if (addPersonBtn && personInput) {
+        addPersonBtn.addEventListener('click', addPerson);
+        personInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { e.preventDefault(); addPerson(); }
+        });
+    }
+
+    if (peopleList) {
+        peopleList.addEventListener('click', function(e) {
+            var btn = e.target.closest('.person-remove-btn');
+            if (!btn) return;
+            var item = btn.closest('.person-item');
+            var name = item ? item.querySelector('.person-name').textContent : 'this name';
+            if (!confirm('Remove ' + name + ' from the names list? Past history and orders keep the name.')) return;
+            fetch('/settings/people/' + btn.getAttribute('data-id'), { method: 'DELETE' })
+            .then(function(res) { return res.json().then(function(d) { return { ok: res.ok, data: d }; }); })
+            .then(function(result) {
+                if (!result.ok) throw new Error(result.data.message);
+                showToast('Name removed');
+                if (item) item.remove();
+                if (noPeopleText && !peopleList.querySelector('.person-item')) noPeopleText.hidden = false;
+            })
+            .catch(function(err) { showToast(err.message || 'Error removing name', 'error'); });
+        });
+    }
+
     // ===== Utility =====
     function escapeHtml(str) {
         var div = document.createElement('div');

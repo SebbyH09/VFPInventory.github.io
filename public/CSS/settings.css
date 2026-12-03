@@ -316,6 +316,40 @@
     gap: 8px;
 }
 
+/* ===== Names ===== */
+.people-section {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid #e5e7eb;
+}
+.people-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: #111827; }
+.people-desc { margin: 0 0 12px; font-size: 12px; color: #6b7280; line-height: 1.5; }
+.people-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.person-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+.person-name { flex: 1; font-size: 14px; color: #111827; font-weight: 500; }
+.person-remove-btn {
+    background: none; border: none; color: #9ca3af; cursor: pointer;
+    padding: 4px; border-radius: 4px; display: flex;
+}
+.person-remove-btn:hover { color: #ef4444; background: #fee2e2; }
+.add-person-form { display: flex; gap: 8px; }
+.add-person-form .settings-input { flex: 1; min-width: 0; }
+
 /* ===== Toast Notification ===== */
 .settings-toast {
     position: fixed;

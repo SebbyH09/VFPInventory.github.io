@@ -6,6 +6,7 @@ const InventoryHistory = require('../models/InventoryHistory');
 const { unitCost } = require('../services/pricing');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const requireAuth = require('../Middleware/auth');
+const { listNames, resolvePerson } = require('../services/people');
 
 // Generate order number: ORD-YYYYMMDD-XXXX
 async function generateOrderNumber() {
@@ -99,7 +100,7 @@ router.get('/cart', requireAuth, async (req, res) => {
                 }))
             };
         });
-        res.render('orderCart', { inventoryIndex, user: req.session.user });
+        res.render('orderCart', { inventoryIndex, people: await listNames(), user: req.session.user });
     } catch (error) {
         res.render('orderCart', {
             inventoryIndex: null,
@@ -117,6 +118,8 @@ router.post('/', requireAuth, async (req, res) => {
         if (!items || items.length === 0) {
             return res.status(400).json({ message: 'No items in order' });
         }
+        const person = await resolvePerson(req);
+        if (person.error) return res.status(400).json({ message: person.error });
 
         const orderNumber = await generateOrderNumber();
 
@@ -146,7 +149,7 @@ router.post('/', requireAuth, async (req, res) => {
             orderNumber: orderNumber,
             status: 'open',
             items: orderItems,
-            createdBy: req.session.user?.email || 'unknown',
+            createdBy: person.name,
             notes: notes || ''
         });
 
@@ -160,7 +163,7 @@ router.post('/', requireAuth, async (req, res) => {
                 itemName: oi.itemName,
                 changeType: 'order_placed',
                 notes: `Order ${orderNumber}: ordered ${oi.quantityOrdered} unit(s)${variantNote}`,
-                userId: req.session.user?.email || 'unknown'
+                userId: person.name
             });
         }
 
@@ -331,6 +334,7 @@ router.get('/incoming', requireAuth, async (req, res) => {
         res.render('incomingOrders', {
             incomingPOs: incomingPOs,
             inventoryItems: inventoryItems,
+            people: await listNames(),
             user: req.session.user
         });
     } catch (error) {
@@ -358,6 +362,8 @@ router.post('/incoming/:id/submit', requireAuth, async (req, res) => {
         if (!matchedItems || matchedItems.length === 0) {
             return res.status(400).json({ message: 'At least one item must be matched to an inventory item' });
         }
+        const person = await resolvePerson(req);
+        if (person.error) return res.status(400).json({ message: person.error });
 
         const orderNumber = await generateOrderNumber();
         const orderItems = [];
@@ -384,7 +390,7 @@ router.post('/incoming/:id/submit', requireAuth, async (req, res) => {
             orderNumber,
             status: 'open',
             items: orderItems,
-            createdBy: req.session.user?.email || 'unknown',
+            createdBy: person.name,
             notes: notes || ('From PO: ' + poNumber),
             expectedDeliveryDate: parseDeliveryDate(po.parsedData && po.parsedData.deliveryDate)
         });
@@ -395,7 +401,7 @@ router.post('/incoming/:id/submit', requireAuth, async (req, res) => {
                 itemName: oi.itemName,
                 changeType: 'order_placed',
                 notes: `Order ${orderNumber}: ordered ${oi.quantityOrdered} unit(s) from PO ${poNumber}`,
-                userId: req.session.user?.email || 'unknown'
+                userId: person.name
             });
         }
 

@@ -9,7 +9,7 @@
     <div class="page-header">
         <div class="page-header-left">
             <h1 class="page-title">Vendor Quotes</h1>
-            <p class="page-subtitle">Upload a quote PDF, review the parsed items, and tie them to inventory</p>
+            <p class="page-subtitle">Upload a quote, then link its items to inventory and enter the prices beside a preview</p>
         </div>
     </div>
 
@@ -24,13 +24,13 @@
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="1.6">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
                 </svg>
-                <p class="dropzone-title">Drop a vendor quote PDF here, or click to browse</p>
-                <p class="dropzone-sub" id="quoteFileName">PDF files up to 15&nbsp;MB</p>
-                <input type="file" name="quoteFile" id="quoteFileInput" accept="application/pdf,.pdf" hidden>
+                <p class="dropzone-title">Drop a vendor quote here, or click to browse</p>
+                <p class="dropzone-sub" id="quoteFileName">PDF or image (PNG, JPG, WEBP) up to 12&nbsp;MB</p>
+                <input type="file" name="quoteFile" id="quoteFileInput" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" hidden>
             </div>
             <div class="upload-actions">
                 <button type="submit" class="btn-primary" id="quoteUploadBtn" disabled>
-                    <span class="btn-label">Upload &amp; Parse</span>
+                    <span class="btn-label">Upload</span>
                     <span class="btn-spinner" hidden></span>
                 </button>
             </div>
@@ -80,17 +80,17 @@
                                     <% } else if (daysLeft <= 30) { %><span class="pill pill-amber"><%= daysLeft %>d left</span><% } %>
                                 <% } else { %>—<% } %>
                             </td>
-                            <td><%= approved %>/<%= total %> approved</td>
+                            <td><%= total ? approved + '/' + total + ' linked' : 'None yet' %></td>
                             <td>
                                 <% if (q.status === 'reviewed') { %>
-                                    <span class="status-badge status-reviewed">Reviewed</span>
+                                    <span class="status-badge status-reviewed">Done</span>
                                 <% } else { %>
-                                    <span class="status-badge status-pending">Pending Review</span>
+                                    <span class="status-badge status-pending">Needs items</span>
                                 <% } %>
                             </td>
                             <td><%= q.createdAt ? new Date(q.createdAt).toLocaleDateString() : '' %></td>
                             <td class="row-actions">
-                                <a class="btn-mini" href="/quotes/<%= q._id %>">Review</a>
+                                <a class="btn-mini" href="/quotes/<%= q._id %>">Open</a>
                                 <button class="btn-mini btn-danger quote-delete-btn" data-quote-id="<%= q._id %>">Delete</button>
                             </td>
                         </tr>
@@ -100,7 +100,7 @@
         </div>
     <% } else { %>
         <div class="empty-state">
-            <p>No quotes uploaded yet. Upload a vendor quote PDF above to get started.</p>
+            <p>No quotes uploaded yet. Upload a vendor quote above to get started.</p>
         </div>
     <% } %>
 

@@ -316,6 +316,8 @@
             var notes = document.getElementById('order-notes')
                             ? document.getElementById('order-notes').value
                             : '';
+            var personName = window.NamePicker ? NamePicker.value(document.getElementById('incomingPerson')) : '';
+            if (personName === null) return;
 
             submitBtn.disabled    = true;
             submitBtn.textContent = 'Submitting\u2026';
@@ -324,7 +326,7 @@
                 var response = await fetch('/orders/incoming/' + selectedPO.id + '/submit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ matchedItems: matchedItems, notes: notes })
+                    body: JSON.stringify({ matchedItems: matchedItems, notes: notes, personName: personName })
                 });
 
                 var data = await response.json();

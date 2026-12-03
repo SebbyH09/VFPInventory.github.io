@@ -81,6 +81,7 @@
                     Items to Consume
                 </h3>
                 <div class="consume-header">
+                    <%- include('partials/namePicker', { people: people, pickerId: 'consumePerson' }) %>
                     <button id="consumeBtn" class="consume-btn">Consume Selected</button>
                 </div>
 
@@ -93,6 +94,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
     <script src="/fuzzySearch.js"></script>
+    <script src="/namePicker.js"></script>
     <script defer src="/consume.js"></script>
     <script defer src="/consumeCartIntegration.js"></script>
 </body>

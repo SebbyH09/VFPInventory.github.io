@@ -88,6 +88,41 @@ router.patch('/timeframes', requireAuth, async (req, res) => {
     }
 });
 
+// ===== Names (people who use items / place orders) =====
+
+// POST - Add a name
+router.post('/people', requireAuth, async (req, res) => {
+    try {
+        const name = typeof req.body.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+        if (!name) return res.status(400).json({ message: 'Please enter a name' });
+        if (name.length > 60) return res.status(400).json({ message: 'Names can be up to 60 characters' });
+        const settings = await Settings.getSettings();
+        if ((settings.people || []).some(p => p.name.toLowerCase() === name.toLowerCase())) {
+            return res.status(400).json({ message: 'That name is already in the list' });
+        }
+        settings.people.push({ name });
+        await settings.save();
+        const added = settings.people[settings.people.length - 1];
+        res.json({ message: 'Name added', person: { _id: added._id, name: added.name } });
+    } catch (error) {
+        res.status(500).json({ message: 'Error adding name' });
+    }
+});
+
+// DELETE - Remove a name (past history and orders keep the name they recorded)
+router.delete('/people/:id', requireAuth, async (req, res) => {
+    try {
+        const settings = await Settings.getSettings();
+        const before = settings.people.length;
+        settings.people = settings.people.filter(p => String(p._id) !== req.params.id);
+        if (settings.people.length === before) return res.status(404).json({ message: 'Name not found' });
+        await settings.save();
+        res.json({ message: 'Name removed' });
+    } catch (error) {
+        res.status(500).json({ message: 'Error removing name' });
+    }
+});
+
 // ===== User Management =====
 
 // POST - Add a new user

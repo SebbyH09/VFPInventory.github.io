@@ -138,7 +138,7 @@
                     </div>
                     <div>
                         <h2 class="settings-card-title">User Management</h2>
-                        <p class="settings-card-desc">Add or remove user accounts</p>
+                        <p class="settings-card-desc">Add or remove user accounts and names</p>
                     </div>
                 </div>
                 <div class="settings-card-body">
@@ -169,6 +169,32 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                             Add User
                         </button>
+                    </div>
+
+                    <!-- Names -->
+                    <div class="people-section">
+                        <h3 class="people-title">Names</h3>
+                        <p class="people-desc">People who use items or place orders. Each person picks their name on the Consume page and when submitting an order, and it's recorded in History, Analytics and Open Orders.</p>
+                        <div class="people-list" id="peopleList">
+                            <% var people = (settings && settings.people) ? settings.people.slice().sort(function(a, b) { return a.name.localeCompare(b.name); }) : []; %>
+                            <% people.forEach(function(p) { %>
+                                <div class="person-item" data-id="<%= p._id %>">
+                                    <span class="user-avatar"><%= p.name.charAt(0).toUpperCase() %></span>
+                                    <span class="person-name"><%= p.name %></span>
+                                    <button class="person-remove-btn" data-id="<%= p._id %>" title="Remove name">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                    </button>
+                                </div>
+                            <% }); %>
+                            <p class="no-users-text" id="noPeopleText" <%= people.length ? 'hidden' : '' %>>No names yet. Until you add some, the signed-in account's email is recorded.</p>
+                        </div>
+                        <div class="add-person-form">
+                            <input type="text" id="newPersonName" class="settings-input" placeholder="Name (e.g. Maria Lopez)" maxlength="60">
+                            <button id="addPersonBtn" class="settings-btn settings-btn-primary">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                Add Name
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -4,6 +4,7 @@ const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
 const { unitCost } = require('../services/pricing');
 const requireAuth = require('../Middleware/auth');
+const { listNames, resolvePerson } = require('../services/people');
 
 // GET route - render consume page with existing inventory
 router.get('/', requireAuth, async (req, res) => {
@@ -13,11 +14,13 @@ router.get('/', requireAuth, async (req, res) => {
 
         res.render('consume', {
             inventoryItems: inventoryItems,
+            people: await listNames(),
             user: req.session.user
         });
     } catch (error) {
         res.render('consume', {
             inventoryItems: [],
+            people: [],
             user: req.session.user,
             error: 'Failed to load inventory data'
         });
@@ -34,6 +37,9 @@ router.post("/", requireAuth, async (req, res) => {
                 message: "No items to consume"
             });
         }
+
+        const person = await resolvePerson(req);
+        if (person.error) return res.status(400).json({ message: person.error });
 
         const results = {
             updatedCount: 0,
@@ -93,7 +99,7 @@ router.post("/", requireAuth, async (req, res) => {
                         costPerUnit: unitCost(updatedItem),
                         totalCost: quantityConsumed * unitCost(updatedItem),
                         notes: `Consumed ${quantityConsumed} unit(s)`,
-                        userId: req.session.user?.email || 'unknown'
+                        userId: person.name
                     });
                 }
             } catch (itemError) {

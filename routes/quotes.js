@@ -2,14 +2,16 @@
  * quotes.js — Express routes for vendor quotes
  *
  * Workflow:
- *   1. User uploads a vendor quote PDF               → POST /quotes/upload
- *   2. quoteParser does a first pass on the PDF text and stores a Quote with
- *      line items in `pending` state.
- *   3. User reviews the quote                        → GET  /quotes/:id
- *      and approves each line item, tying it to an existing inventory item.
- *   4. Approving a line item stamps the inventory item's `activeQuote` so the
+ *   1. User uploads a vendor quote (PDF or image)    → POST /quotes/upload
+ *      The file is stored with the quote; nothing is parsed from it.
+ *   2. The quote page shows a preview of the file    → GET  /quotes/:id
+ *      (served from GET /quotes/:id/file) beside the entry form, where the
+ *      user types in the vendor, quote # and dates, and adds a line for each
+ *      inventory item the quote covers with its price.
+ *   3. Linking a line to an item stamps the item's `activeQuote` so the
  *      quote number / new price / original price show up on the Inventory page,
- *      and the quote's expiration date feeds the dashboard "expiring soon" alert.
+ *      usage is priced at the quoted price for spend (services/pricing.js), and
+ *      the expiration date feeds the dashboard "expiring soon" alert.
  */
 
 const express = require('express');
@@ -21,21 +23,33 @@ const PrepaidDelivery = require('../models/PrepaidDelivery');
 const inventory = require('../models/ListedInventoryItem');
 const InventoryHistory = require('../models/InventoryHistory');
 const requireAuth = require('../Middleware/auth');
-const { extractTextFromPDF } = require('../services/pdfExtractor');
-const { parseQuoteData } = require('../services/quoteParser');
 
-// PDF upload — held in memory, 15MB cap.
+// Quote upload — held in memory and stored on the Quote document. 12MB cap
+// keeps the document under MongoDB's 16MB limit.
+const MAX_UPLOAD_MB = 12;
+const ACCEPTED_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname)) {
+    if (ACCEPTED_TYPES.includes(file.mimetype) || /\.(pdf|png|jpe?g|webp)$/i.test(file.originalname)) {
       cb(null, true);
     } else {
-      cb(new Error('Only PDF files are allowed.'), false);
+      cb(new Error('Please upload a PDF or an image (PNG, JPG, WEBP).'), false);
     }
   }
 });
+
+// Work out the real file type from its first bytes, so only genuine PDFs and
+// images are stored and served back.
+function sniffType(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf.slice(0, 4).toString('latin1') === '%PDF') return 'application/pdf';
+  if (buf[0] === 0x89 && buf.slice(1, 4).toString('latin1') === 'PNG') return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
 
 // ─────────────────────────────────────────────
 // LIST + UPLOAD PAGE
@@ -81,42 +95,42 @@ async function renderList(req, res, message, status = 200) {
 }
 
 // ─────────────────────────────────────────────
-// UPLOAD + PARSE A QUOTE PDF
+// UPLOAD A QUOTE (stored for preview; details are entered by hand)
 // ─────────────────────────────────────────────
 
 router.post('/upload', requireAuth, (req, res) => {
   upload.single('quoteFile')(req, res, async (uploadErr) => {
     if (uploadErr) {
-      return renderList(req, res, { type: 'error', text: uploadErr.message });
+      const text = uploadErr.code === 'LIMIT_FILE_SIZE'
+        ? `That file is over ${MAX_UPLOAD_MB} MB. Please upload a smaller copy.`
+        : uploadErr.message;
+      return renderList(req, res, { type: 'error', text });
     }
 
     try {
       if (!req.file) {
-        return renderList(req, res, { type: 'error', text: 'Please choose a PDF file to upload.' });
+        return renderList(req, res, { type: 'error', text: 'Please choose a quote file to upload.' });
+      }
+      const fileType = sniffType(req.file.buffer);
+      if (!fileType) {
+        return renderList(req, res, { type: 'error', text: "That file doesn't look like a PDF or image. Please try a different file." });
       }
 
-      const rawText = await extractTextFromPDF(req.file.buffer);
-      const parsed = parseQuoteData(rawText, { fileName: req.file.originalname });
-
       const quote = await Quote.create({
-        source:         'pdf_upload',
-        fileName:       req.file.originalname,
-        rawText,
-        vendor:         parsed.vendor,
-        quoteNumber:    parsed.quoteNumber,
-        quoteDate:      parsed.quoteDate,
-        expirationDate: parsed.expirationDate,
-        lineItems:      parsed.lineItems,
-        warnings:       parsed.warnings,
-        status:         'pending_review',
-        uploadedBy:     req.session.user?.email || 'unknown'
+        source:     'upload',
+        fileName:   req.file.originalname,
+        fileData:   req.file.buffer,
+        fileType,
+        fileSize:   req.file.size,
+        status:     'pending_review',
+        uploadedBy: req.session.user?.email || 'unknown'
       });
 
-      // Straight to the review screen so the user can approve items.
+      // Straight to the quote page: preview on the right, fields to fill in.
       return res.redirect('/quotes/' + quote._id);
     } catch (err) {
-      console.error('[quotes] Upload/parse error:', err.message);
-      return renderList(req, res, { type: 'error', text: 'Could not read that PDF. Please try a different file.' });
+      console.error('[quotes] Upload error:', err.message);
+      return renderList(req, res, { type: 'error', text: 'Could not save that file. Please try again.' });
     }
   });
 });
@@ -429,7 +443,90 @@ router.patch('/:id', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────
-// EDIT A LINE ITEM (before approval)
+// THE UPLOADED FILE (for the preview pane)
+// ─────────────────────────────────────────────
+
+router.get('/:id/file', requireAuth, async (req, res) => {
+  try {
+    const quote = await Quote.findById(req.params.id).select('+fileData fileType fileName').catch(() => null);
+    if (!quote || !quote.fileData || !ACCEPTED_TYPES.includes(quote.fileType)) {
+      return res.status(404).send('No file stored for this quote.');
+    }
+    // The browser's own PDF viewer renders this in the preview frame; the
+    // app-wide CSP is for HTML pages and would stop the viewer loading.
+    res.removeHeader('Content-Security-Policy');
+    res.set({
+      'Content-Type': quote.fileType,
+      'Content-Disposition': `inline; filename="${String(quote.fileName || 'quote').replace(/[^\w.\- ]+/g, '_')}"`,
+      'Cache-Control': 'private, max-age=3600'
+    });
+    res.send(quote.fileData);
+  } catch (err) {
+    console.error('[quotes] File error:', err.message);
+    res.status(500).send('Could not load the file.');
+  }
+});
+
+// ─────────────────────────────────────────────
+// ADD A LINE ITEM (entered by hand, linked to an inventory item)
+// ─────────────────────────────────────────────
+
+router.post('/:id/lines', requireAuth, async (req, res) => {
+  try {
+    const quote = await Quote.findById(req.params.id);
+    if (!quote) return res.status(404).json({ message: 'Quote not found.' });
+
+    const { inventoryItemId, description, catalogNumber, quantity, unit, quotedPrice, originalPrice } = req.body;
+    if (!inventoryItemId) return res.status(400).json({ message: 'Choose the inventory item this price is for.' });
+    const item = await inventory.findById(inventoryItemId).catch(() => null);
+    if (!item) return res.status(404).json({ message: 'Inventory item not found.' });
+
+    const price = toPrice(quotedPrice);
+    if (price === undefined || price === null) return res.status(400).json({ message: 'Enter the quoted price.' });
+    const orig = toPrice(originalPrice);
+    if (orig === undefined) return res.status(400).json({ message: 'Original price must be a number of 0 or more.' });
+    const qty = quantity === undefined || quantity === '' ? null : Number(quantity);
+    if (qty !== null && (!Number.isFinite(qty) || qty < 0)) return res.status(400).json({ message: 'Quantity must be a number of 0 or more.' });
+
+    quote.lineItems.push({
+      lineNumber:    quote.lineItems.length + 1,
+      description:   (description || '').trim() || item.item,
+      catalogNumber: (catalogNumber || '').trim() || item.catalog || null,
+      quantity:      qty,
+      unit:          (unit || '').trim() || null
+    });
+    const li = quote.lineItems[quote.lineItems.length - 1];
+    await tieLineToItem(quote, li, item, { quotedPrice: price, originalPrice: orig }, req.session.user?.email);
+
+    res.json({ message: `${item.item} linked at $${price.toFixed(2)}.`, quote });
+  } catch (err) {
+    console.error('[quotes] Add line error:', err.message);
+    res.status(500).json({ message: 'Failed to add the item.' });
+  }
+});
+
+// Remove a line item (unlinks the inventory item if this quote is its active one)
+router.delete('/:id/line/:index', requireAuth, async (req, res) => {
+  try {
+    const quote = await Quote.findById(req.params.id);
+    if (!quote) return res.status(404).json({ message: 'Quote not found.' });
+    const li = quote.lineItems[req.params.index];
+    if (!li) return res.status(404).json({ message: 'Line item not found.' });
+
+    await clearInventoryLink(li, quote._id);
+    quote.lineItems.splice(Number(req.params.index), 1);
+    quote.lineItems.forEach((l, i) => { l.lineNumber = i + 1; });
+    quote.refreshStatus();
+    await quote.save();
+    res.json({ message: 'Line removed.', quote });
+  } catch (err) {
+    console.error('[quotes] Remove line error:', err.message);
+    res.status(500).json({ message: 'Failed to remove the line.' });
+  }
+});
+
+// ─────────────────────────────────────────────
+// EDIT A LINE ITEM
 // ─────────────────────────────────────────────
 
 router.patch('/:id/line/:index', requireAuth, async (req, res) => {
@@ -445,10 +542,25 @@ router.patch('/:id/line/:index', requireAuth, async (req, res) => {
     if (catalogNumber !== undefined) li.catalogNumber = catalogNumber || null;
     if (quantity !== undefined) li.quantity = quantity === '' ? null : Number(quantity);
     if (unit !== undefined) li.unit = unit || null;
-    if (quotedPrice !== undefined) li.quotedPrice = quotedPrice === '' ? null : Number(quotedPrice);
-    if (originalPrice !== undefined) li.originalPrice = originalPrice === '' ? null : Number(originalPrice);
+    for (const [field, raw] of [['quotedPrice', quotedPrice], ['originalPrice', originalPrice]]) {
+      if (raw === undefined) continue;
+      const v = toPrice(raw);
+      if (v === undefined) return res.status(400).json({ message: 'Prices must be numbers of 0 or more.' });
+      li[field] = v;
+    }
 
     await quote.save();
+
+    // Linked line: keep the inventory item's quote price in step
+    if (li.approvalStatus === 'approved' && li.inventoryItemId &&
+        (quotedPrice !== undefined || originalPrice !== undefined)) {
+      const item = await inventory.findById(li.inventoryItemId);
+      if (item && item.activeQuote && String(item.activeQuote.quoteId) === String(quote._id)) {
+        item.activeQuote.quotedPrice = li.quotedPrice;
+        item.activeQuote.originalPrice = li.originalPrice;
+        await item.save();
+      }
+    }
     res.json({ message: 'Line item updated.', lineItem: li });
   } catch (err) {
     console.error('[quotes] Update line error:', err.message);
@@ -476,47 +588,16 @@ router.post('/:id/line/:index/approve', requireAuth, async (req, res) => {
     const item = await inventory.findById(inventoryItemId);
     if (!item) return res.status(404).json({ message: 'Inventory item not found.' });
 
-    // Resolve prices: prefer explicit overrides, fall back to parsed values.
-    const newPrice = quotedPrice !== undefined && quotedPrice !== ''
-      ? Number(quotedPrice)
-      : (li.quotedPrice != null ? li.quotedPrice : null);
-    // "Original price" defaults to the item's current cost so the Inventory
-    // page can show the before/after comparison.
-    const origPrice = originalPrice !== undefined && originalPrice !== ''
-      ? Number(originalPrice)
-      : (li.originalPrice != null ? li.originalPrice : (item.cost || null));
+    // Prices: what was typed on the page, else what's already on the line.
+    const newPrice = quotedPrice !== undefined && quotedPrice !== '' ? toPrice(quotedPrice) : li.quotedPrice;
+    const origPrice = originalPrice !== undefined && originalPrice !== '' ? toPrice(originalPrice) : li.originalPrice;
+    if (newPrice === undefined || origPrice === undefined) {
+      return res.status(400).json({ message: 'Prices must be numbers of 0 or more.' });
+    }
+    if (!li.description) li.description = item.item;
+    await tieLineToItem(quote, li, item, { quotedPrice: newPrice, originalPrice: origPrice }, req.session.user?.email);
 
-    // Update the line item.
-    li.approvalStatus    = 'approved';
-    li.inventoryItemId   = item._id;
-    li.inventoryItemName = item.item;
-    li.quotedPrice       = newPrice;
-    li.originalPrice     = origPrice;
-    quote.refreshStatus();
-    await quote.save();
-
-    // Stamp the inventory item with the active quote.
-    item.activeQuote = {
-      quoteId:        quote._id,
-      quoteNumber:    quote.quoteNumber,
-      vendor:         quote.vendor,
-      quotedPrice:    newPrice,
-      originalPrice:  origPrice,
-      expirationDate: quote.expirationDate,
-      approvedAt:     new Date()
-    };
-    await item.save();
-
-    await InventoryHistory.create({
-      itemId: item._id,
-      itemName: item.item,
-      changeType: 'item_updated',
-      notes: `Tied to quote ${quote.quoteNumber || '(no #)'} from ${quote.vendor || 'vendor'}`
-        + (newPrice != null ? ` — quoted $${newPrice.toFixed(2)}` : ''),
-      userId: req.session.user?.email || 'unknown'
-    });
-
-    res.json({ message: 'Line item approved and tied to inventory item.', quote });
+    res.json({ message: 'Line item linked to inventory item.', quote });
   } catch (err) {
     console.error('[quotes] Approve error:', err.message);
     res.status(500).json({ message: 'Failed to approve line item.' });
@@ -535,7 +616,7 @@ router.post('/:id/line/:index/reject', requireAuth, async (req, res) => {
     const li = quote.lineItems[req.params.index];
     if (!li) return res.status(404).json({ message: 'Line item not found.' });
 
-    await clearInventoryLink(li);
+    await clearInventoryLink(li, quote._id);
     li.approvalStatus    = 'rejected';
     li.inventoryItemId   = null;
     li.inventoryItemName = null;
@@ -561,7 +642,7 @@ router.post('/:id/line/:index/reset', requireAuth, async (req, res) => {
     const li = quote.lineItems[req.params.index];
     if (!li) return res.status(404).json({ message: 'Line item not found.' });
 
-    await clearInventoryLink(li);
+    await clearInventoryLink(li, quote._id);
     li.approvalStatus    = 'pending';
     li.inventoryItemId   = null;
     li.inventoryItemName = null;
@@ -586,7 +667,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
     // Detach any inventory items still pointing at this quote.
     for (const li of quote.lineItems) {
-      await clearInventoryLink(li);
+      await clearInventoryLink(li, quote._id);
     }
     await quote.deleteOne();
 
@@ -601,19 +682,61 @@ router.delete('/:id', requireAuth, async (req, res) => {
 // HELPERS
 // ─────────────────────────────────────────────
 
+// Parse a price field: '' → null, invalid / negative → undefined.
+function toPrice(v) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/**
+ * Link a line item to an inventory item and stamp the item's activeQuote, so
+ * the quote shows on the Inventory page and its price is used for spend.
+ * Original price defaults to the item's current cost for the comparison.
+ */
+async function tieLineToItem(quote, li, item, { quotedPrice, originalPrice }, userId) {
+  const origPrice = originalPrice != null ? originalPrice : (item.cost || null);
+  li.approvalStatus    = 'approved';
+  li.inventoryItemId   = item._id;
+  li.inventoryItemName = item.item;
+  li.quotedPrice       = quotedPrice;
+  li.originalPrice     = origPrice;
+  quote.refreshStatus();
+  await quote.save();
+
+  item.activeQuote = {
+    quoteId:        quote._id,
+    quoteNumber:    quote.quoteNumber,
+    vendor:         quote.vendor,
+    quotedPrice:    quotedPrice,
+    originalPrice:  origPrice,
+    expirationDate: quote.expirationDate,
+    approvedAt:     new Date()
+  };
+  await item.save();
+
+  await InventoryHistory.create({
+    itemId: item._id,
+    itemName: item.item,
+    changeType: 'item_updated',
+    notes: `Tied to quote ${quote.quoteNumber || '(no #)'} from ${quote.vendor || 'vendor'}`
+      + (quotedPrice != null ? ` — quoted $${Number(quotedPrice).toFixed(2)}` : ''),
+    userId: userId || 'unknown'
+  });
+}
+
 /**
  * Clear an inventory item's activeQuote if it currently points at the given
- * (about to be un-approved / deleted) line item.
+ * (about to be unlinked / deleted) line item's quote.
  */
-async function clearInventoryLink(lineItem) {
-  if (!lineItem.inventoryItemId) return;
+async function clearInventoryLink(lineItem, quoteId) {
+  if (!lineItem.inventoryItemId || lineItem.approvalStatus !== 'approved') return;
   const item = await inventory.findById(lineItem.inventoryItemId);
-  if (item && item.activeQuote && String(item.activeQuote.quoteId) &&
-      lineItem.approvalStatus === 'approved') {
-    // Only clear if this quote is the one currently stamped on the item.
-    item.activeQuote = undefined;
-    await item.save();
-  }
+  if (!item || !item.activeQuote || !item.activeQuote.quoteId) return;
+  // Only clear if this quote is the one currently stamped on the item.
+  if (String(item.activeQuote.quoteId) !== String(quoteId)) return;
+  item.activeQuote = undefined;
+  await item.save();
 }
 
 /**

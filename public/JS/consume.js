@@ -311,7 +311,10 @@ async function consumeItems() {
         return;
     }
 
-    const confirmMessage = `Are you sure you want to consume ${selectedItems.size} item(s)?`;
+    const personName = window.NamePicker ? NamePicker.value(document.getElementById('consumePerson')) : '';
+    if (personName === null) return;
+
+    const confirmMessage = `Are you sure you want to consume ${selectedItems.size} item(s)` + (personName ? ` as ${personName}?` : '?');
     if (!confirm(confirmMessage)) {
         return;
     }
@@ -329,7 +332,7 @@ async function consumeItems() {
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ consumedItems })
+            body: JSON.stringify({ consumedItems, personName })
         });
 
         if (response.ok) {

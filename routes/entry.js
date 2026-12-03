@@ -6,7 +6,9 @@ const { unitCost } = require('../services/pricing');
 const Order = require('../models/Order');
 const Settings = require('../models/Settings');
 const Location = require('../models/Location');
+const PrepaidDelivery = require('../models/PrepaidDelivery');
 const requireAuth = require('../Middleware/auth');
+const { buildItemDetails } = require('../services/itemDetails');
 
 // GET route - render page with existing inventory
 router.get('/', requireAuth, async (req, res) => {
@@ -63,6 +65,39 @@ router.get('/', requireAuth, async (req, res) => {
             locationNames: [],
             error: 'Failed to load inventory data'
         });
+    }
+});
+
+// GET /entry/item/:id - details page for one item: all its info, history,
+// usage, spend and future outlook
+router.get('/item/:id', requireAuth, async (req, res) => {
+    try {
+        const item = await inventory.findById(req.params.id).lean().catch(() => null);
+        if (!item) return res.status(404).redirect('/entry');
+
+        const [history, openOrders, prepaid, settings] = await Promise.all([
+            InventoryHistory.find({ itemId: item._id }).sort({ changeDate: -1 }).limit(5000).lean(),
+            Order.find({ status: { $in: ['open', 'partial'] }, 'items.itemId': item._id }).sort({ createdAt: -1 }).lean(),
+            PrepaidDelivery.find({ inventoryItemId: item._id }).sort({ endDate: -1 }).lean(),
+            Settings.getSettings()
+        ]);
+
+        const details = buildItemDetails({
+            item, history, openOrders, prepaid, settings,
+            countMonths: PrepaidDelivery.countMonths
+        });
+
+        res.render('itemDetail', {
+            item,
+            history: history.slice(0, 250),
+            historyCount: history.length,
+            details,
+            settings,
+            user: req.session.user
+        });
+    } catch (error) {
+        console.error('[entry] Item details error:', error.message);
+        res.redirect('/entry');
     }
 });
 

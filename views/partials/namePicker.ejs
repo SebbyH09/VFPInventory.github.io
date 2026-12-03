@@ -1,0 +1,13 @@
+<%# Name dropdown for recording who used items / placed an order. Expects `people` (array of names) and `pickerId`. %>
+<% var _people = (typeof people !== 'undefined' && people) ? people : []; %>
+<% if (_people.length > 0) { %>
+<label class="name-picker" for="<%= pickerId %>">
+    <span class="name-picker-label">Your name</span>
+    <select id="<%= pickerId %>" data-name-picker>
+        <option value="">— Choose your name —</option>
+        <% _people.forEach(function(n) { %><option value="<%= n %>"><%= n %></option><% }); %>
+    </select>
+</label>
+<% } else { %>
+<select id="<%= pickerId %>" data-name-picker hidden></select>
+<% } %>

@@ -55,6 +55,7 @@
                     <span>Order notes</span>
                     <textarea id="orderNotes" rows="3" placeholder="Optional notes for this order..."></textarea>
                 </label>
+                <%- include('partials/namePicker', { people: typeof people !== 'undefined' ? people : [], pickerId: 'orderPerson' }) %>
                 <button type="button" id="submitOrderBtn" class="submit-order-btn cart-submit-btn">Submit Order</button>
                 <button type="button" id="clearCartBtn" class="cart-clear-btn">Clear cart</button>
             </aside>
@@ -64,6 +65,7 @@
     <script>
         window.__INVENTORY_INDEX__ = <%- JSON.stringify(inventoryIndex || null).replace(/</g, '\\u003c') %>;
     </script>
+    <script src="/namePicker.js"></script>
     <script src="/orderVariantPicker.js"></script>
     <script defer src="/orderCart.js"></script>
 </body>
